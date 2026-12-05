@@ -14,7 +14,7 @@ const context = {
     document: {getElementById:el, documentElement:{setAttribute(){}},querySelector(){return null;},addEventListener(){},querySelectorAll(){return [];}},
     window:{location:{href:'http://localhost/admin/'}},
     bootstrap:{Toast:class {},Modal:{getOrCreateInstance(){return {show(){}};}}},
-    URL, console, setInterval(){}, clearInterval(){}, setTimeout(){}, clearTimeout(){}, navigator:{},
+    URL, URLSearchParams, console, setInterval(){}, clearInterval(){}, setTimeout(){}, clearTimeout(){}, navigator:{},
     localStorage:{getItem(){return 'mocha';},setItem(){}}
 };
 vm.createContext(context);
@@ -55,6 +55,23 @@ async function run() {
     await context.fetchAndRenderEpisodes();
     assert.equal(requestedURL.searchParams.get('q'), 'no match');
     assert(el('episodes-list').innerHTML.includes('No episodes match'));
+
+    await context.showEpisodes('show', true, 'episode-from-telegram');
+    assert.equal(requestedURL.searchParams.get('q'), 'episode-from-telegram');
+    const originalShowEpisodes = context.showEpisodes;
+    let routeArgs;
+    context.showEpisodes = (...args) => { routeArgs = args; };
+    context.window.location.hash = '#feed/show/episodes?episode=episode%2F42';
+    context.restoreRoute();
+    assert.deepEqual(routeArgs, ['show', true, 'episode/42']);
+    context.showEpisodes = originalShowEpisodes;
+    const originalOpenPersonal = context.personalOpenFromLibrary;
+    context.personalOpenFromLibrary = (...args) => { routeArgs = args; };
+    context.window.location.hash = '#personal/personal?episode=chapter%201';
+    context.restoreRoute();
+    assert.deepEqual(routeArgs, ['personal', 'chapter 1']);
+    context.personalOpenFromLibrary = originalOpenPersonal;
+    context.window.location.hash = '';
 
     const pending = [];
     context.fetch = () => new Promise(resolve=>pending.push(resolve));

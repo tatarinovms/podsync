@@ -160,6 +160,8 @@ This file provides comprehensive architecture guidance, development workflows, a
 - Apple Podcasts feeds support the same Download Scope controls as custom RSS feeds: all episodes, the last 10/25/50, or a custom numeric limit.
 
 ### Telegram bot (`pkg/telegram/`)
+- Link ingestion keeps up to 20 independent in-memory drafts (30-minute lifetime) with per-link Back/Cancel buttons; `/cancel` clears all drafts. Snapshot/rollback and owner resets must cover every draft.
+- Error notifications and `/errors` offer owner-authorized Retry callbacks through short persisted keys (500 latest targets), keeping callback data within 64 bytes. Queue/completion messages use feed/episode titles and token-free Web Admin episode links; `?episode=<id>` in admin hash routes selects a regular episode or focuses a personal episode.
 - Optional single-owner long-polling bot. `allowed_user_id` is a non-negative Telegram user ID (`from.id`), never an `@username` or `chat_id`; `0` preserves the legacy mode where any user with a valid pairing code may connect.
 - The allowed-ID check runs before pairing codes, commands, and callback actions. Mismatches are ignored silently, callbacks receive only an empty acknowledgement, and group chats remain unsupported.
 - `GET /api/v1/telegram` exposes `allowed_user_id`, the configured Telegram proxy, and the connected owner `user_id` but never the token. The proxy supports HTTP/HTTPS/SOCKS5 and affects Bot API polling, `getMe`, and test messages only. `PUT` validates token changes with `getMe` and applies enabled/token/allowed-ID changes without a restart.

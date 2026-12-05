@@ -932,10 +932,10 @@
             if (currentTab === "tab-feeds") filterFeeds();
         }
 
-        function personalOpenFromLibrary(id) {
+        function personalOpenFromLibrary(id, episodeID = '') {
             const tabBtn = document.querySelector('#mainTabs [data-bs-target="#tab-personal"]');
             if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();
-            if (typeof personalOpen === 'function') personalOpen(id);
+            if (typeof personalOpen === 'function') return personalOpen(id, true, episodeID);
         }
 
         function personalConfirmDeleteFeed(id) {
@@ -2258,7 +2258,7 @@
             }
         }
 
-        async function showEpisodes(feedId, openModal = true) {
+        async function showEpisodes(feedId, openModal = true, episodeID = '') {
             if (episodeSearchTimer) clearTimeout(episodeSearchTimer);
             if (!openModal && episodeView?.feedId === feedId) return fetchAndRenderEpisodes();
             const modalEl = document.getElementById('episodesModal');
@@ -2272,7 +2272,7 @@
                 episodePage = 0;
                 openFeedScreen(feedId);
                 showFeedSection('episodes', false);
-                document.getElementById('episodes-search').value = '';
+                document.getElementById('episodes-search').value = episodeID;
                 document.getElementById('episodes-status-filter').value = 'all';
                 if (document.getElementById('episodes-duration-filter')) document.getElementById('episodes-duration-filter').value = 'all';
                 if (document.getElementById('episodes-sort')) document.getElementById('episodes-sort').value = 'default';
@@ -4418,17 +4418,19 @@
         }
 
         function restoreRoute() {
-            const hash = window.location.hash || '#feeds';
+            const [hash, query = ''] = (window.location.hash || '#feeds').split('?');
+            const episodeID = new URLSearchParams(query).get('episode') || '';
             restoringRoute = true;
             try {
                 if (hash.startsWith('#personal/')) {
                     const id = decodeURIComponent(hash.slice(10).split('/')[0] || '');
-                    if (id) personalOpenFromLibrary(id);
+                    if (id) personalOpenFromLibrary(id, episodeID);
                 } else if (hash.startsWith('#feed/')) {
                     const [id, section] = hash.slice(6).split('/');
                     const feedId = decodeURIComponent(id || '');
                     if (!feedId) return;
-                    if (section === 'settings') openFeedSettings(feedId);
+                    if (episodeID) showEpisodes(feedId, true, episodeID);
+                    else if (section === 'settings') openFeedSettings(feedId);
                     else if (section === 'history') { openFeedScreen(feedId); showFeedSection('history'); }
                     else if (currentTab === 'feed-detail' && episodeView?.feedId === feedId) showFeedSection('episodes');
                     else showEpisodes(feedId);
@@ -4499,6 +4501,7 @@
         let personalDeleteAction = null;
         let personalRequestID = 0;
         let personalEpisodeSnapshot = '';
+        let personalEpisodeTarget = null;
 
         async function personalAPI(path = '', options = {}) {
             const response = await fetch('/api/v1/personal-feeds' + path, options);
@@ -4580,7 +4583,9 @@
             document.getElementById('personal-detail')?.classList.add('d-none');
             document.getElementById('personal-main-view')?.classList.remove('d-none');
         }
-        async function personalOpen(id, reset = true) {
+        async function personalOpen(id, reset = true, episodeID = '') {
+            if (episodeID) personalEpisodeTarget = { feedID: id, episodeID };
+            else if (personalEpisodeTarget?.feedID !== id) personalEpisodeTarget = null;
             personalCurrentID = id;
             const request = ++personalRequestID;
             try {
@@ -4650,7 +4655,7 @@
                             const dateStr = ep.pub_date ? new Date(ep.pub_date).toLocaleString() : '';
                             const errorHtml = ep.error ? `<div class="mt-2 p-2 rounded episode-error small text-danger text-break">${escapeHtml(ep.error)}</div>` : '';
 
-                            return `<div class="list-group-item p-3">
+                            return `<div class="list-group-item p-3" data-personal-episode-id="${escapeHtml(ep.id)}" tabindex="-1">
                                 <div class="d-flex flex-column flex-sm-row align-items-start justify-content-between gap-3">
                                     <div class="min-w-0 flex-grow-1">
                                         <h6 class="fw-semibold mb-1 text-break">${escapeHtml(ep.title || ep.id)}</h6>
@@ -4670,6 +4675,15 @@
                             <i aria-hidden="true" class="bi bi-inbox display-6 text-muted mb-2 d-block"></i>
                             <div>Add a link or upload a file above to add episodes to this feed.</div>
                         </div>`;
+                    }
+                }
+                if (personalEpisodeTarget?.feedID === id) {
+                    const target = Array.from(document.querySelectorAll('[data-personal-episode-id]'))
+                        .find(el => el.dataset.personalEpisodeId === personalEpisodeTarget.episodeID);
+                    if (target) {
+                        target.focus({ preventScroll: true });
+                        target.scrollIntoView({ block: 'center' });
+                        personalEpisodeTarget = null;
                     }
                 }
                 personalError(null);

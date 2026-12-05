@@ -393,6 +393,23 @@ await page.waitForSelector('#episodes-list .list-group-item');
 await page.getByRole('button',{name:'Back to library',exact:true}).click();
 await page.waitForFunction(()=>Math.abs(scrollY-libraryScroll)<2);
 assert(Math.abs(await page.evaluate(()=>scrollY)-scrollBefore)<2,'library scroll should be restored within browser pixel rounding');
+// Telegram deep links select the exact regular episode, including later pages.
+await page.goto(origin + '/#feed/podcast-0/episodes?episode=episode-99');
+await page.waitForSelector('#episodes-list .list-group-item');
+assert.equal(await page.locator('#episodes-search').inputValue(), 'episode-99');
+assert.equal(await page.locator('#episodes-list .list-group-item').count(), 1);
+assert((await page.locator('#episodes-list').textContent()).includes('Episode 100'));
+// A Personal Feed link focuses the intended card after asynchronous startup.
+const personalDetail = {feed:{id:'personal-linked',title:'Linked feed',feed_url:origin+'/personal-linked.xml'},episodes:[
+ {id:'first',title:'First episode',status:'new'},
+ {id:'linked-episode',title:'Linked episode',status:'error',error:'Source unavailable'}
+]};
+await page.route('**/api/v1/personal-feeds**', route => route.fulfill({json:
+ new URL(route.request().url()).pathname === '/api/v1/personal-feeds' ? [personalDetail.feed] : personalDetail
+}));
+await page.goto(origin + '/#personal/personal-linked?episode=linked-episode');
+await page.waitForFunction(() => document.activeElement?.dataset.personalEpisodeId === 'linked-episode');
+assert.equal(await page.locator('[data-personal-episode-id="linked-episode"]').isVisible(), true);
 assert.deepEqual(errors,[]);
 console.log('Browser checks passed: navigation, filters, pagination, settings save, subscriptions, lazy requests, log polling, add form, audiobook protection, both themes, axe accessibility, combobox keyboard and form behavior, 280-951px layouts, 300-feed library, DOM reuse, scroll restoration.');
 console.log('Screenshots: '+screenshots);

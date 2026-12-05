@@ -177,7 +177,7 @@ func TestControllerAllowedUserIDChangesOwner(t *testing.T) {
 	require.Zero(t, controller.bot.state.UserID)
 	require.Equal(t, int64(77), controller.bot.state.Offset, "the same token keeps its update offset")
 	require.Empty(t, controller.bot.code)
-	require.Empty(t, controller.bot.draft)
+	require.Empty(t, controller.bot.drafts)
 	controller.bot.mu.Unlock()
 
 	controller.bot.mu.Lock()
@@ -198,6 +198,9 @@ func TestControllerApplyTransactionalRollback(t *testing.T) {
 	controller.bot.mu.Lock()
 	controller.bot.state.ChatID, controller.bot.state.UserID, controller.bot.state.Offset = 10, 10, 42
 	controller.bot.state.Outbox = []notice{{Text: "keep me"}}
+	controller.bot.drafts["first"] = draft{URL: "https://example.org/one.mp3", Nonce: "first", CreatedAt: time.Now()}
+	controller.bot.drafts["second"] = draft{URL: "https://example.org/two.mp3", Nonce: "second", CreatedAt: time.Now()}
+	controller.bot.state.Retries["retry-key"] = retryAction{FeedID: "feed", EpisodeID: "episode", CreatedAt: time.Now()}
 	require.NoError(t, controller.bot.saveLocked())
 	controller.bot.mu.Unlock()
 
@@ -217,6 +220,9 @@ func TestControllerApplyTransactionalRollback(t *testing.T) {
 	require.Equal(t, int64(10), controller.bot.state.UserID)
 	require.Equal(t, int64(42), controller.bot.state.Offset)
 	require.Equal(t, []notice{{Text: "keep me"}}, controller.bot.state.Outbox)
+	require.Len(t, controller.bot.drafts, 2)
+	require.Equal(t, "https://example.org/one.mp3", controller.bot.drafts["first"].URL)
+	require.Equal(t, "episode", controller.bot.state.Retries["retry-key"].EpisodeID)
 	controller.bot.mu.Unlock()
 }
 

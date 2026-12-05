@@ -34,9 +34,13 @@ If `config.toml` is not writable by the Podsync process, use the environment tok
 
 - Send an HTTP or HTTPS media URL. Choose a Personal Feed, Audio or Video, then quality or video resolution using the buttons. The bot confirms that the episode was queued and gives its episode ID.
 - `/status` shows feed, download, and error counts.
-- `/errors` shows recent errors and IDs for retry.
+- `/errors` shows up to five recent errors with feed and episode titles, a **Retry** button, and an **Open episode** link to Web Admin.
 - `/retry <feed_id> <episode_id>` queues a retry for a regular or Personal Feed episode.
-- `/cancel` clears an unfinished URL selection; `/help` lists commands.
+- `/cancel` cancels all unfinished URL selections; `/help` lists commands.
+
+You can send several links before completing the selections. Each link has its own draft and **Back**/**Cancel** buttons; sending another link does not replace the earlier selection. Up to 20 drafts may be open at once. Drafts expire after 30 minutes and are cleared on restart or disconnection. **Cancel** affects only that link; **Back** returns to the previous choice.
+
+Queue and completion messages show feed and episode titles and an **Open episode** button. Download-error notifications also include **Retry**. Retry buttons survive restarts and work only for the paired owner; the bot retains the 500 most recently registered retry targets. If an older button expires, use `/errors` to get a current one. Web Admin links require the normal admin login and use the configured feed hostname; RSS access tokens are excluded.
 
 The bot sends notifications when a completed update reveals a new download error or a prior error clears. Telegram delivery failures do not interrupt feed updates. Unsent notifications and duplicate tracking are stored in `telegram-state.json` beside the Badger database. This pairing and delivery state is not part of portable backups; reconnect after migration. `include_secrets=false` removes the bot token from a backup's configuration.
 

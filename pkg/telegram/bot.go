@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,21 +33,23 @@ type Config struct {
 }
 
 type notice struct {
-	Text string `json:"text"`
+	Text    string                `json:"text"`
+	Buttons [][]map[string]string `json:"buttons,omitempty"`
 }
 
 type state struct {
-	ChatID   int64             `json:"chat_id"`
-	UserID   int64             `json:"user_id"`
-	Offset   int64             `json:"offset"`
-	Errors   map[string]string `json:"errors"`
-	Awaiting map[string]bool   `json:"awaiting"`
-	Outbox   []notice          `json:"outbox"`
+	ChatID   int64                  `json:"chat_id"`
+	UserID   int64                  `json:"user_id"`
+	Offset   int64                  `json:"offset"`
+	Errors   map[string]string      `json:"errors"`
+	Awaiting map[string]bool        `json:"awaiting"`
+	Outbox   []notice               `json:"outbox"`
+	Retries  map[string]retryAction `json:"retries,omitempty"`
 }
 
 type draft struct {
 	URL, FeedID, Format, Nonce string
-	Height                     int
+	CreatedAt                  time.Time
 }
 
 type Bot struct {
@@ -64,7 +65,7 @@ type Bot struct {
 	state    state
 	code     string
 	codeTill time.Time
-	draft    draft
+	drafts   map[string]draft
 }
 
 func New(cfg Config, path string, mgr web.AdminManager, personalFeeds *personal.Service) (*Bot, error) {
@@ -72,7 +73,7 @@ func New(cfg Config, path string, mgr web.AdminManager, personalFeeds *personal.
 	if err != nil {
 		return nil, err
 	}
-	b := &Bot{cfg: cfg, path: path, client: client, baseURL: "https://api.telegram.org", mgr: mgr, personal: personalFeeds}
+	b := &Bot{cfg: cfg, path: path, client: client, baseURL: "https://api.telegram.org", mgr: mgr, personal: personalFeeds, drafts: map[string]draft{}}
 	if cfg.Enabled && strings.TrimSpace(cfg.Token) == "" {
 		return nil, errors.New("telegram token is required when enabled")
 	}
@@ -88,6 +89,9 @@ func New(cfg Config, path string, mgr web.AdminManager, personalFeeds *personal.
 	}
 	if b.state.Awaiting == nil {
 		b.state.Awaiting = map[string]bool{}
+	}
+	if b.state.Retries == nil {
+		b.state.Retries = map[string]retryAction{}
 	}
 	return b, nil
 }
@@ -120,7 +124,11 @@ func (b *Bot) saveLocked() error {
 }
 
 func (b *Bot) queueLocked(text string) {
-	b.state.Outbox = append(b.state.Outbox, notice{Text: text})
+	b.queueNoticeLocked(notice{Text: text})
+}
+
+func (b *Bot) queueNoticeLocked(item notice) {
+	b.state.Outbox = append(b.state.Outbox, item)
 	if len(b.state.Outbox) > 200 {
 		b.state.Outbox = b.state.Outbox[len(b.state.Outbox)-200:]
 	}
@@ -214,9 +222,9 @@ func (b *Bot) resetState(resetOffset bool) error {
 		next.Offset = b.state.Offset
 	}
 	b.state = next
-	b.code, b.codeTill, b.draft = "", time.Time{}, draft{}
+	b.code, b.codeTill, b.drafts = "", time.Time{}, map[string]draft{}
 	if err := b.saveLocked(); err != nil {
-		b.state, b.code, b.codeTill, b.draft = previous.state, previous.code, previous.codeTill, previous.draft
+		b.state, b.code, b.codeTill, b.drafts = previous.state, previous.code, previous.codeTill, previous.drafts
 		return err
 	}
 	return nil
@@ -226,7 +234,7 @@ type stateSnapshot struct {
 	state    state
 	code     string
 	codeTill time.Time
-	draft    draft
+	drafts   map[string]draft
 }
 
 func cloneState(src state) state {
@@ -246,11 +254,19 @@ func cloneState(src state) state {
 	if src.Outbox != nil {
 		dst.Outbox = append([]notice(nil), src.Outbox...)
 	}
+	dst.Retries = make(map[string]retryAction, len(src.Retries))
+	for key, action := range src.Retries {
+		dst.Retries[key] = action
+	}
 	return dst
 }
 
 func (b *Bot) snapshotLocked() stateSnapshot {
-	return stateSnapshot{state: cloneState(b.state), code: b.code, codeTill: b.codeTill, draft: b.draft}
+	drafts := make(map[string]draft, len(b.drafts))
+	for key, d := range b.drafts {
+		drafts[key] = d
+	}
+	return stateSnapshot{state: cloneState(b.state), code: b.code, codeTill: b.codeTill, drafts: drafts}
 }
 
 // Snapshot captures pairing, notification, and draft state so a failed config
@@ -267,9 +283,9 @@ func (b *Bot) Restore(snapshot stateSnapshot) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	previous := b.snapshotLocked()
-	b.state, b.code, b.codeTill, b.draft = cloneState(snapshot.state), snapshot.code, snapshot.codeTill, snapshot.draft
+	b.state, b.code, b.codeTill, b.drafts = cloneState(snapshot.state), snapshot.code, snapshot.codeTill, snapshot.drafts
 	if err := b.saveLocked(); err != nil {
-		b.state, b.code, b.codeTill, b.draft = previous.state, previous.code, previous.codeTill, previous.draft
+		b.state, b.code, b.codeTill, b.drafts = previous.state, previous.code, previous.codeTill, previous.drafts
 		return err
 	}
 	return nil
@@ -302,15 +318,16 @@ func (b *Bot) PairCode() (string, error) {
 func (b *Bot) Disconnect() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	previous, previousCode, previousTill, previousDraft := b.state, b.code, b.codeTill, b.draft
+	previous := b.snapshotLocked()
 	b.state.ChatID, b.state.UserID = 0, 0
 	b.state.Outbox = nil
+	b.state.Retries = map[string]retryAction{}
 	b.state.Errors = map[string]string{}
 	b.state.Awaiting = map[string]bool{}
 	b.code = ""
-	b.draft = draft{}
+	b.drafts = map[string]draft{}
 	if err := b.saveLocked(); err != nil {
-		b.state, b.code, b.codeTill, b.draft = previous, previousCode, previousTill, previousDraft
+		b.state, b.code, b.codeTill, b.drafts = previous.state, previous.code, previous.codeTill, previous.drafts
 		return err
 	}
 	return nil
@@ -502,102 +519,27 @@ func (b *Bot) handle(ctx context.Context, u update) {
 		}
 		_ = b.send(ctx, chat, fmt.Sprintf("Podsync: %d feeds, %d downloaded, %d failed episodes. Downloaded in 24h: %d.", status.ActiveFeeds, status.DownloadedEpisodes, status.FailedEpisodes, status.DownloadedPast24h), nil)
 	case text == "/errors":
-		items, err := b.mgr.GetDownloadErrors(ctx, "", 5)
-		if err != nil {
-			_ = b.send(ctx, chat, "Errors unavailable: "+err.Error(), nil)
-			return
-		}
-		var lines []string
-		for _, item := range items {
-			lines = append(lines, fmt.Sprintf("%s / %s (%s %s): %s", item.FeedTitle, item.EpisodeTitle, item.FeedID, item.EpisodeID, item.Error))
-		}
-		if feeds, err := b.personal.List(); err == nil {
-			for _, f := range feeds {
-				if len(lines) >= 5 {
-					break
-				}
-				if detail, err := b.personal.Get(f.ID); err == nil {
-					for _, ep := range detail.Episodes {
-						if ep.Status == model.EpisodeError {
-							lines = append(lines, fmt.Sprintf("%s / %s (%s %s): %s", f.Title, ep.Title, f.ID, ep.ID, ep.Error))
-						}
-						if len(lines) >= 5 {
-							break
-						}
-					}
-				}
-			}
-		}
-		if len(lines) == 0 {
-			_ = b.send(ctx, chat, "No current download errors.", nil)
-			return
-		}
-		_ = b.send(ctx, chat, strings.Join(lines, "\n"), nil)
+		b.sendErrors(ctx, chat)
 	case strings.HasPrefix(text, "/retry "):
 		parts := strings.Fields(text)
 		if len(parts) != 3 {
 			_ = b.send(ctx, chat, "Usage: /retry <feed_id> <episode_id>", nil)
 			return
 		}
-		var err error
-		if _, getErr := b.personal.Get(parts[1]); getErr == nil {
-			err = b.personal.Retry(ctx, parts[1], parts[2])
-		} else {
-			err = b.mgr.RetryEpisode(ctx, parts[1], parts[2])
-		}
-		if err != nil {
-			_ = b.send(ctx, chat, "Retry failed: "+err.Error(), nil)
-		} else {
-			_ = b.send(ctx, chat, "Retry queued.", nil)
-		}
+		b.retryEpisode(ctx, chat, parts[1], parts[2])
 	case text == "/cancel":
 		b.mu.Lock()
-		b.draft = draft{}
+		b.drafts = map[string]draft{}
 		b.mu.Unlock()
-		_ = b.send(ctx, chat, "Cancelled.", nil)
+		_ = b.send(ctx, chat, "All pending additions cancelled.", nil)
 	default:
 		u, err := url.Parse(text)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			_ = b.send(ctx, chat, "Send an HTTP or HTTPS media URL, or /help.", nil)
 			return
 		}
-		var random [4]byte
-		if _, err := rand.Read(random[:]); err != nil {
-			return
-		}
-		nonce := fmt.Sprintf("%x", random)
-		b.mu.Lock()
-		b.draft = draft{URL: text, Nonce: nonce}
-		b.mu.Unlock()
-		b.sendFeeds(ctx, chat, 0, nonce)
+		b.startDraft(ctx, chat, text)
 	}
-}
-
-func (b *Bot) sendFeeds(ctx context.Context, chat int64, page int, nonce string) {
-	feeds, err := b.personal.List()
-	if err != nil || len(feeds) == 0 {
-		_ = b.send(ctx, chat, "Personal Feeds are unavailable.", nil)
-		return
-	}
-	const pageSize = 10
-	if page < 0 || page*pageSize >= len(feeds) {
-		return
-	}
-	var rows [][]map[string]string
-	for i := page * pageSize; i < len(feeds) && i < (page+1)*pageSize; i++ {
-		rows = append(rows, []map[string]string{button(feeds[i].Title, "feed:"+feeds[i].ID+":"+nonce)})
-	}
-	var navigation []map[string]string
-	if page > 0 {
-		navigation = append(navigation, button("Previous", fmt.Sprintf("page:%d:%s", page-1, nonce)))
-	}
-	if (page+1)*pageSize < len(feeds) {
-		navigation = append(navigation, button("Next", fmt.Sprintf("page:%d:%s", page+1, nonce)))
-	}
-	if len(navigation) > 0 {
-		rows = append(rows, navigation)
-	}
-	_ = b.send(ctx, chat, "Choose a Personal Feed:", rows)
 }
 
 // NotifyJobFailure records a Personal Feed update failure, which is not part
@@ -656,81 +598,6 @@ func (b *Bot) seedErrors(ctx context.Context, chat int64) {
 	}
 }
 
-func (b *Bot) handleAction(ctx context.Context, chat int64, action string) {
-	b.mu.Lock()
-	d := b.draft
-	b.mu.Unlock()
-	if d.URL == "" {
-		_ = b.send(ctx, chat, "Send the URL again to start.", nil)
-		return
-	}
-	separator := strings.LastIndexByte(action, ':')
-	if separator < 0 || action[separator+1:] != d.Nonce {
-		return
-	}
-	action = action[:separator]
-	switch {
-	case strings.HasPrefix(action, "page:"):
-		page, err := strconv.Atoi(strings.TrimPrefix(action, "page:"))
-		if err == nil {
-			b.sendFeeds(ctx, chat, page, d.Nonce)
-		}
-	case strings.HasPrefix(action, "feed:"):
-		id := strings.TrimPrefix(action, "feed:")
-		if _, err := b.personal.Get(id); err != nil {
-			return
-		}
-		b.mu.Lock()
-		b.draft.FeedID = id
-		b.mu.Unlock()
-		_ = b.send(ctx, chat, "Choose a format:", [][]map[string]string{{button("Audio", "format:audio:"+d.Nonce), button("Video", "format:video:"+d.Nonce)}})
-	case action == "format:audio" && d.FeedID != "":
-		b.mu.Lock()
-		b.draft.Format = "audio"
-		b.mu.Unlock()
-		_ = b.send(ctx, chat, "Choose audio quality:", [][]map[string]string{{button("High", "quality:high:"+d.Nonce), button("Low", "quality:low:"+d.Nonce)}})
-	case action == "format:video" && d.FeedID != "":
-		b.mu.Lock()
-		b.draft.Format = "video"
-		b.mu.Unlock()
-		_ = b.send(ctx, chat, "Choose video resolution:", [][]map[string]string{{button("Original", "height:0:"+d.Nonce), button("720p", "height:720:"+d.Nonce), button("1080p", "height:1080:"+d.Nonce)}, {button("480p", "height:480:"+d.Nonce), button("1440p", "height:1440:"+d.Nonce), button("2160p", "height:2160:"+d.Nonce)}})
-	case strings.HasPrefix(action, "quality:") && d.Format == "audio":
-		quality := strings.TrimPrefix(action, "quality:")
-		if quality != "high" && quality != "low" {
-			return
-		}
-		b.add(ctx, chat, d, quality, 0)
-	case strings.HasPrefix(action, "height:") && d.Format == "video":
-		height, err := strconv.Atoi(strings.TrimPrefix(action, "height:"))
-		if err != nil {
-			return
-		}
-		switch height {
-		case 0, 480, 720, 1080, 1440, 2160:
-			b.add(ctx, chat, d, "high", height)
-		}
-	}
-}
-
-func (b *Bot) add(ctx context.Context, chat int64, d draft, quality string, height int) {
-	if d.FeedID == "" {
-		return
-	}
-	ep, err := b.personal.AddURL(ctx, d.FeedID, d.URL, "", d.Format, quality, height)
-	if err != nil {
-		_ = b.send(ctx, chat, "Could not add URL: "+err.Error(), nil)
-		return
-	}
-	b.mu.Lock()
-	b.draft = draft{}
-	b.state.Awaiting[d.FeedID+"/"+ep.ID] = true
-	if saveErr := b.saveLocked(); saveErr != nil {
-		log.WithError(saveErr).Error("save telegram pending episode")
-	}
-	b.mu.Unlock()
-	_ = b.send(ctx, chat, fmt.Sprintf("Queued in %s. Episode ID: %s", d.FeedID, ep.ID), nil)
-}
-
 // ReconcileFeed is called after an update job reaches a final result. It queues
 // only state changes and never blocks a download on Telegram's availability.
 func (b *Bot) ReconcileFeed(ctx context.Context, feedID string, updateFailed bool) {
@@ -738,28 +605,44 @@ func (b *Bot) ReconcileFeed(ctx context.Context, feedID string, updateFailed boo
 		return
 	}
 	current := map[string]string{}
-	if detail, err := b.personal.Get(feedID); err == nil {
-		for _, ep := range detail.Episodes {
-			if ep.Status == model.EpisodeError {
-				current[feedID+"/"+ep.ID] = ep.Error
-			}
-			if ep.Status == model.EpisodeDownloaded {
-				b.mu.Lock()
-				if b.state.Awaiting[feedID+"/"+ep.ID] {
-					b.queueLocked("Download completed: " + ep.Title)
-					delete(b.state.Awaiting, feedID+"/"+ep.ID)
-					_ = b.saveLocked()
+	titles := map[string]string{}
+	var downloaded []*model.Episode
+	feedTitle, feedURL, isPersonal := feedID, "", false
+	if b.personal != nil {
+		if detail, err := b.personal.Get(feedID); err == nil {
+			isPersonal = true
+			feedTitle, feedURL = detail.Feed.Title, detail.Feed.FeedURL
+			for _, ep := range detail.Episodes {
+				if ep.Status == model.EpisodeError {
+					current[feedID+"/"+ep.ID] = ep.Error
+					titles[ep.ID] = ep.Title
 				}
-				b.mu.Unlock()
+				if ep.Status == model.EpisodeDownloaded {
+					downloaded = append(downloaded, ep)
+				}
 			}
 		}
-	} else {
+	}
+	if !isPersonal {
+		if b.mgr == nil {
+			return
+		}
 		items, err := b.mgr.GetDownloadErrors(ctx, feedID, 1000)
 		if err != nil {
 			return
 		}
 		for _, item := range items {
 			current[feedID+"/"+item.EpisodeID] = item.Error
+			titles[item.EpisodeID] = item.EpisodeTitle
+			feedTitle = item.FeedTitle
+		}
+		if f, episodes, err := b.mgr.GetFeedDetail(ctx, feedID); err == nil && f != nil {
+			feedTitle, feedURL = f.Title, f.FeedURL
+			for _, ep := range episodes {
+				if ep.Status == model.EpisodeDownloaded {
+					downloaded = append(downloaded, ep)
+				}
+			}
 		}
 	}
 	b.mu.Lock()
@@ -767,10 +650,18 @@ func (b *Bot) ReconcileFeed(ctx context.Context, feedID string, updateFailed boo
 	if b.state.ChatID == 0 {
 		return
 	}
+	for _, ep := range downloaded {
+		key := feedID + "/" + ep.ID
+		if b.state.Awaiting[key] {
+			b.queueNoticeLocked(b.episodeNoticeLocked("Download completed in "+feedTitle+": "+ep.Title, feedID, ep.ID, feedURL, isPersonal, false))
+			delete(b.state.Awaiting, key)
+		}
+	}
 	prefix := feedID + "/"
 	for key, value := range current {
 		if b.state.Errors[key] != value {
-			b.queueLocked(fmt.Sprintf("Podsync error in %s: %s (%s)", feedID, value, key))
+			epID := strings.TrimPrefix(key, prefix)
+			b.queueNoticeLocked(b.episodeNoticeLocked(fmt.Sprintf("Podsync error in %s / %s: %s", feedTitle, titles[epID], value), feedID, epID, feedURL, isPersonal, true))
 		}
 		b.state.Errors[key] = value
 	}
@@ -799,7 +690,7 @@ func (b *Bot) flush(ctx context.Context) {
 		}
 		chat, item := b.state.ChatID, b.state.Outbox[0]
 		b.mu.Unlock()
-		if err := b.send(ctx, chat, item.Text, nil); err != nil {
+		if err := b.send(ctx, chat, item.Text, item.Buttons); err != nil {
 			log.WithError(err).Warn("send telegram notification")
 			return
 		}

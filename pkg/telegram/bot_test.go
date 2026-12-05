@@ -72,13 +72,16 @@ func TestPairingAndPersonalURLFlow(t *testing.T) {
 	bot.handle(ctx, incoming(10, 10, "/start "+code))
 	require.True(t, bot.Status().Connected)
 	bot.handle(ctx, incoming(20, 20, "https://example.org/forbidden.mp3"))
-	require.Empty(t, bot.draft.URL)
+	require.Empty(t, bot.drafts)
 	bot.handle(ctx, incoming(10, 10, "https://example.org/audio.mp3"))
-	nonce := bot.draft.Nonce
+	var nonce string
+	for key := range bot.drafts {
+		nonce = key
+	}
 	bot.handle(ctx, pressed(10, 20, "feed:personal:"+nonce))
-	require.Empty(t, bot.draft.FeedID)
+	require.Empty(t, bot.drafts[nonce].FeedID)
 	bot.handle(ctx, pressed(10, 10, "feed:personal:stale"))
-	require.Empty(t, bot.draft.FeedID)
+	require.Empty(t, bot.drafts[nonce].FeedID)
 	bot.handle(ctx, pressed(10, 10, "feed:personal:"+nonce))
 	bot.handle(ctx, pressed(10, 10, "format:audio:"+nonce))
 	bot.handle(ctx, pressed(10, 10, "quality:high:"+nonce))
@@ -174,11 +177,11 @@ func TestAllowedUserIDFiltersMessagesAndCallbacks(t *testing.T) {
 	// cannot keep using the bot after the restriction changes.
 	bot.mu.Lock()
 	bot.state.ChatID, bot.state.UserID = 20, 20
-	bot.draft = draft{URL: "https://example.org/old.mp3"}
+	bot.drafts["old"] = draft{URL: "https://example.org/old.mp3", CreatedAt: time.Now()}
 	bot.mu.Unlock()
 	bot.handle(ctx, incoming(20, 20, "/cancel"))
 	bot.mu.Lock()
-	require.NotEmpty(t, bot.draft.URL, "stale owner command must be ignored")
+	require.NotEmpty(t, bot.drafts, "stale owner command must be ignored")
 	bot.mu.Unlock()
 
 	beforeCallback := sent

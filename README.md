@@ -138,6 +138,8 @@ OpenCode and Codex discover the project [Podsync skill](.agents/skills/podsync/S
 
 See the [MCP guide](docs/mcp.md) for examples, tools, and connection diagnostics.
 
+MCP also exposes live resources for logs, sync status, and errors, plus `diagnose_download_errors` for proxy/cookies recommendations over the last 24 hours of available history.
+
 ## Development
 
 Install Go as specified by [go.mod](go.mod), yt-dlp, and ffmpeg. From a source checkout:

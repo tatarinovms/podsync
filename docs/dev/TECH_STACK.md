@@ -102,5 +102,5 @@ third-party CDNs at runtime.
 
 - **RSS 2.0 & iTunes Podcast Specifications**: Compliant XML schema with audio/video enclosures, artwork, categories, explicit tags, and `<itunes:block>yes</itunes:block>` for private feeds.
 - **Podcast 2.0**: Serial feed specification (`<itunes:type>serial</itunes:type>` and `<itunes:episode>N</itunes:episode>`) for episodic audiobook chapters.
-- **Model Context Protocol (MCP)**: Version `2024-11-05`, exposing 34 JSON-RPC 2.0 tools and resources over Stdio, authenticated HTTP, and Server-Sent Events (SSE). When a daemon is ready, stdio relays the complete exchange to its authenticated `POST /mcp` endpoint.
+- **Model Context Protocol (MCP)**: Version `2024-11-05`, exposing 34 JSON-RPC 2.0 tools, six resources, and three prompts over Stdio, authenticated HTTP, and Server-Sent Events (SSE). When a daemon is ready, stdio relays the complete exchange to its authenticated `POST /mcp` endpoint.
 - **Netscape Cookie Format**: Standard cookies header format used by `yt-dlp` to authenticate and bypass bot challenges.

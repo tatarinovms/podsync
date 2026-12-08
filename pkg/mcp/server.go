@@ -120,6 +120,9 @@ func (s *Server) dispatch(ctx context.Context, req *JSONRPCRequest) JSONRPCRespo
 	case "resources/list":
 		resp.Result = ListResourcesResult{
 			Resources: []Resource{
+				{URI: "podsync://logs", Name: "System Logs", Description: "Latest 200 retained system log entries (in-memory, not a full history)", MimeType: "application/json"},
+				{URI: "podsync://status", Name: "Synchronization Status", Description: "Sync schedules, download counts, active errors, and storage space", MimeType: "application/json"},
+				{URI: "podsync://errors", Name: "Download Errors", Description: "Latest 100 current download errors with timestamps and recommendations", MimeType: "application/json"},
 				{
 					URI:         "podsync://feeds",
 					Name:        "Podcast Feeds",
@@ -163,6 +166,11 @@ func (s *Server) dispatch(ctx context.Context, req *JSONRPCRequest) JSONRPCRespo
 	case "prompts/list":
 		resp.Result = ListPromptsResult{
 			Prompts: []Prompt{
+				{
+					Name:        "diagnose_download_errors",
+					Description: "Analyze download failures in the last 24 hours and suggest proxy/cookies fixes",
+					Arguments:   []PromptArgument{{Name: "feed_id", Description: "Optional feed ID to restrict errors and logs"}},
+				},
 				{
 					Name:        "diagnose_podsync",
 					Description: "Diagnose system health, failed episode downloads, and API token readiness",
@@ -1480,6 +1488,26 @@ func (s *Server) readResource(ctx context.Context, uri string) (ReadResourceResu
 	}
 
 	switch uri {
+	case "podsync://logs", "podsync://status", "podsync://errors":
+		var value interface{}
+		var err error
+		switch uri {
+		case "podsync://logs":
+			value, err = s.mgr.GetSystemLogs(ctx, web.LogFilter{Limit: 200})
+		case "podsync://status":
+			value, err = s.mgr.GetSyncStatus(ctx)
+		case "podsync://errors":
+			value, err = s.mgr.GetDownloadErrors(ctx, "", 100)
+		}
+		if err != nil {
+			return ReadResourceResult{}, err
+		}
+		data, err := json.MarshalIndent(value, "", "  ")
+		if err != nil {
+			return ReadResourceResult{}, err
+		}
+		return ReadResourceResult{Contents: []ResourceContent{{URI: uri, MimeType: "application/json", Text: string(data)}}}, nil
+
 	case "podsync://feeds":
 		feeds, err := s.mgr.ListFeeds(ctx)
 		if err != nil {
@@ -1531,6 +1559,12 @@ func (s *Server) readResource(ctx context.Context, uri string) (ReadResourceResu
 }
 
 func (s *Server) getPrompt(ctx context.Context, name string, args map[string]string) (GetPromptResult, error) {
+	if s.mgr == nil {
+		return GetPromptResult{}, fmt.Errorf("feed manager not initialized")
+	}
+	if name == "diagnose_download_errors" {
+		return s.downloadErrorsPrompt(ctx, args)
+	}
 	switch name {
 	case "diagnose_podsync":
 		stats, _ := s.mgr.GetSystemStats(ctx)

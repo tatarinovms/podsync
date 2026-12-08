@@ -271,12 +271,16 @@ Agents can read live context from Podsync via resources:
 - `podsync://feeds`: JSON list of all configured podcast feeds.
 - `podsync://system`: Hardware metrics, memory, disk, and tool availability.
 - `podsync://tokens`: API tokens status and sources.
+- `podsync://logs`: Latest 200 retained in-memory log entries, not a complete history.
+- `podsync://status`: Synchronization schedules, counts, and storage space.
+- `podsync://errors`: Latest 100 current download errors with timestamps and recommendations.
 
 ---
 
 ## MCP Prompts
 
 - **`diagnose_podsync`**: Runs a full diagnostic scan across system metrics, tokens, and feeds to highlight errors or bottlenecks.
+- **`diagnose_download_errors`**: Analyze the last 24 hours and suggest proxy/cookies fixes; optional `feed_id`. Snapshot is capped at 100 current errors and 200 warning/error logs before time filtering. Unknown failure times are separate context. Logs may be truncated or lost on restart; resolved errors are not retained history. Do not claim complete coverage. This prompt recommends changes without applying them or retrying downloads.
 - **`summarize_library`**: Produces a structured executive summary of all podcast channels and storage consumption.
 
 ---

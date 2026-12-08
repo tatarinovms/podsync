@@ -295,6 +295,8 @@ Podsync exposes 34 MCP tools. `update_feed_config` applies only supplied fields,
 - `get_system_logs`
 - `create_system_backup`, `get_backup_info`
 
+Resources: `podsync://feeds`, `podsync://system`, `podsync://tokens`, `podsync://logs` (200 retained entries), `podsync://status`, and `podsync://errors` (100 current failures). Prompts: `diagnose_podsync`, `summarize_library`, and `diagnose_download_errors` (optional `feed_id`, last 24 hours of bounded available history, unknown failure times separated, recommendations only).
+
 Available over **Stdio** (`podsync --config config.toml --mcp`) and **HTTP/SSE** (`/mcp` and `/mcp/sse`).
 
 Telegram pairing and bot configuration remain web-only: they grant an external chat control over the instance and are not exposed as MCP tools.

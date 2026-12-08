@@ -72,6 +72,9 @@ func TestStdioProxyPersonalFeeds(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"resources/list"}`,
 		`{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"podsync://feeds"}}`,
+		`{"jsonrpc":"2.0","id":7,"method":"resources/read","params":{"uri":"podsync://logs"}}`,
+		`{"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"podsync://status"}}`,
+		`{"jsonrpc":"2.0","id":9,"method":"resources/read","params":{"uri":"podsync://errors"}}`,
 		`{"jsonrpc":"2.0","id":5,"method":"prompts/list"}`,
 		`{"jsonrpc":"2.0","id":6,"method":"prompts/get","params":{"name":"summarize_library"}}`,
 	} {
@@ -79,6 +82,15 @@ func TestStdioProxyPersonalFeeds(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, string(direct), string(relay(payload)))
 	}
+	// This prompt embeds the current time, so separate requests have different snapshots.
+	var diagnosticResponse struct {
+		Result GetPromptResult `json:"result"`
+		Error  *JSONRPCError   `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(relay(`{"jsonrpc":"2.0","id":10,"method":"prompts/get","params":{"name":"diagnose_download_errors"}}`), &diagnosticResponse))
+	require.Nil(t, diagnosticResponse.Error)
+	require.Len(t, diagnosticResponse.Result.Messages, 1)
+	assert.Contains(t, diagnosticResponse.Result.Messages[0].Content.Text, "errors_with_unknown_time")
 	assert.Empty(t, relay(`{"jsonrpc":"2.0","method":"notifications/initialized"}`))
 
 	call := func(name string, args map[string]interface{}, out interface{}) {

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -691,7 +692,7 @@ func TestResources(t *testing.T) {
 		var res ListResourcesResult
 		resData, _ := json.Marshal(resp.Result)
 		_ = json.Unmarshal(resData, &res)
-		assert.Len(t, res.Resources, 3)
+		assert.Len(t, res.Resources, 6)
 	})
 
 	t.Run("read", func(t *testing.T) {
@@ -902,4 +903,76 @@ func adminManagerMethods(t *testing.T) []string {
 	}
 	t.Fatal("AdminManager interface not found")
 	return nil
+}
+
+type diagnosticManager struct {
+	*mockAdminManager
+	errors  []web.DownloadErrorItem
+	logs    []web.LogEntry
+	failure error
+}
+
+func (m *diagnosticManager) GetDownloadErrors(context.Context, string, int) ([]web.DownloadErrorItem, error) {
+	return m.errors, m.failure
+}
+func (m *diagnosticManager) GetSystemLogs(context.Context, web.LogFilter) (*web.LogResult, error) {
+	return &web.LogResult{Entries: m.logs}, m.failure
+}
+
+func TestDownloadDiagnostics(t *testing.T) {
+	_, base := setupTestServer()
+	recent, old, future := time.Now().Add(-time.Hour), time.Now().Add(-25*time.Hour), time.Now().Add(time.Hour)
+	mgr := &diagnosticManager{mockAdminManager: base,
+		errors: []web.DownloadErrorItem{
+			{EpisodeID: "recent-failure", ErrorAt: &recent},
+			{EpisodeID: "old-failure", ErrorAt: &old},
+			{EpisodeID: "unknown-time"},
+			{EpisodeID: "future-failure", ErrorAt: &future},
+		},
+		logs: []web.LogEntry{{Timestamp: recent, Message: "recent-log"}, {Timestamp: old, Message: "old-log"}},
+	}
+	server := NewServer(mgr)
+	response, err := server.HandleMessage(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"prompts/list"}`))
+	require.NoError(t, err)
+	var listed struct {
+		Result ListPromptsResult `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(response, &listed))
+	found := false
+	for _, prompt := range listed.Result.Prompts {
+		if prompt.Name == "diagnose_download_errors" {
+			found = true
+			require.Len(t, prompt.Arguments, 1)
+			assert.Equal(t, "feed_id", prompt.Arguments[0].Name)
+			assert.False(t, prompt.Arguments[0].Required)
+		}
+	}
+	require.True(t, found)
+	result, err := server.getPrompt(context.Background(), "diagnose_download_errors", nil)
+	require.NoError(t, err)
+	text := result.Messages[0].Content.Text
+	assert.Contains(t, text, "recent-failure")
+	assert.Contains(t, text, "unknown-time")
+	assert.Contains(t, text, "recent-log")
+	assert.NotContains(t, text, "old-failure")
+	assert.NotContains(t, text, "future-failure")
+	assert.NotContains(t, text, "old-log")
+	assert.Contains(t, text, "errors_with_unknown_time")
+	assert.Contains(t, text, "Do not claim complete 24-hour coverage")
+	for _, uri := range []string{"podsync://logs", "podsync://status", "podsync://errors"} {
+		resource, err := server.readResource(context.Background(), uri)
+		require.NoError(t, err)
+		require.Len(t, resource.Contents, 1)
+		assert.Equal(t, uri, resource.Contents[0].URI)
+		assert.True(t, json.Valid([]byte(resource.Contents[0].Text)))
+	}
+	_, err = server.getPrompt(context.Background(), "diagnose_download_errors", map[string]string{"hours": "48"})
+	require.Error(t, err)
+	mgr.failure = fmt.Errorf("diagnostic backend unavailable")
+	_, err = server.getPrompt(context.Background(), "diagnose_download_errors", nil)
+	require.ErrorContains(t, err, "diagnostic backend unavailable")
+	_, err = server.readResource(context.Background(), "podsync://errors")
+	require.ErrorContains(t, err, "diagnostic backend unavailable")
+	_, err = NewServer(nil).getPrompt(context.Background(), "diagnose_download_errors", nil)
+	require.Error(t, err)
 }

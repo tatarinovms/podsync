@@ -106,6 +106,13 @@ not mean the entire library is empty.
 - **`diagnose_podsync`**: Comprehensive system diagnosis (missing tokens, download errors, system tools health).
 - **`summarize_library`**: Executive summary of podcast feeds, disk usage, and suggested optimizations.
 
+- **`podsync://logs`**: Latest 200 retained in-memory system logs; not a complete history.
+- **`podsync://status`**: Synchronization schedules, download/error counts, and storage space.
+- **`podsync://errors`**: Latest 100 current download errors with timestamps and recommendations.
+- **`diagnose_download_errors`** (optional `feed_id`): Analyze failures from the last 24 hours and suggest proxy/cookies fixes. Embeds up to 100 current errors and 200 warning/error logs before time filtering, separates errors with unknown times, and discloses incomplete history. Uses failure timestamps, not publication dates. Returns recommendations without changing settings or retrying downloads.
+
+Read resources with `resources/read` and a `uri`; request the template with `prompts/get` and `{"name":"diagnose_download_errors","arguments":{"feed_id":"MY_FEED"}}`. Omit `arguments` to analyze all feeds. Available through stdio, HTTP, and SSE using the same server handlers.
+
 ---
 
 ## 3. How to Deploy & Connect MCP

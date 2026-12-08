@@ -71,13 +71,6 @@ type RestoreResult struct {
 	CookiesRestored  bool      `json:"cookies_restored"`
 }
 
-func backupName(t time.Time) string {
-	return "podsync-backup-" + t.UTC().Format("20060102-150405") + ".tar.gz"
-}
-
-// Filename returns the stable download name used by HTTP and CLI callers.
-func Filename(now time.Time) string { return backupName(now) }
-
 func Create(ctx context.Context, opts ExportOptions, w io.Writer) (*Manifest, error) {
 	if opts.ExportDatabase == nil {
 		return nil, fmt.Errorf("database export is not configured")

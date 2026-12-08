@@ -257,73 +257,14 @@ func TestGetFeedsStatusDoesNotTouchDBOrStorage(t *testing.T) {
 	assert.Equal(t, expected, statuses)
 
 	// Confirm ListFeeds does walk episodes
-	_, err = mgr.ListFeeds(context.Background())
+	feeds, err := mgr.ListFeeds(context.Background())
 	require.NoError(t, err)
-	assert.Greater(t, mockDB.walkEpisodesCount, 0, "ListFeeds should have walked episodes")
-}
-
-func TestFeedsPerformanceComparison(t *testing.T) {
-	const numFeeds = 20
-	const numEpisodesPerFeed = 50
-
-	episodesMap := make(map[string]map[string]*model.Episode)
-	feedsMap := make(map[string]*feed.Config)
-
-	for i := 0; i < numFeeds; i++ {
-		id := fmt.Sprintf("feed_%d", i)
-		feedsMap[id] = &feed.Config{
-			ID:           id,
-			URL:          fmt.Sprintf("https://youtube.com/channel/%s", id),
-			Format:       model.FormatAudio,
-			Quality:      model.QualityHigh,
-			CronSchedule: "@every 12h",
-		}
-		epMap := make(map[string]*model.Episode)
-		for j := 0; j < numEpisodesPerFeed; j++ {
-			epID := fmt.Sprintf("ep_%d_%d", i, j)
-			epMap[epID] = &model.Episode{
-				ID:     epID,
-				Status: model.EpisodeDownloaded,
-				Size:   1024 * 1024 * 10,
-			}
-		}
-		episodesMap[id] = epMap
-	}
-
-	mockDB := &mockFeedManagerDB{
-		episodes: episodesMap,
-	}
-	mgr := &AppFeedManager{
-		db:    mockDB,
-		feeds: feedsMap,
-		cfg:   &Config{},
-	}
-
-	mockDB.walkEpisodesCount = 0
-	startList := time.Now()
-	listData, err := mgr.ListFeeds(context.Background())
-	elapsedList := time.Since(startList)
+	assert.Equal(t, len(mgr.feeds), mockDB.walkEpisodesCount, "ListFeeds should walk each feed's episodes")
+	statusBytes, err := json.Marshal(statuses)
 	require.NoError(t, err)
-	listBytes, err := json.Marshal(listData)
+	feedBytes, err := json.Marshal(feeds)
 	require.NoError(t, err)
-	listDBWalks := mockDB.walkEpisodesCount
-
-	mockDB.walkEpisodesCount = 0
-	startStatus := time.Now()
-	statusData, err := mgr.GetFeedsStatus(context.Background())
-	elapsedStatus := time.Since(startStatus)
-	require.NoError(t, err)
-	statusBytes, err := json.Marshal(statusData)
-	require.NoError(t, err)
-	statusDBWalks := mockDB.walkEpisodesCount
-
-	t.Logf("\n=== Performance Comparison (%d feeds, %d total episodes) ===", numFeeds, numFeeds*numEpisodesPerFeed)
-	t.Logf("ListFeeds (Old Polling):       Payload Size = %d bytes, DB Episode Walks = %d, Elapsed = %v", len(listBytes), listDBWalks, elapsedList)
-	t.Logf("GetFeedsStatus (New Polling):  Payload Size = %d bytes, DB Episode Walks = %d, Elapsed = %v", len(statusBytes), statusDBWalks, elapsedStatus)
-
-	assert.Equal(t, 0, statusDBWalks)
-	assert.Equal(t, numFeeds, listDBWalks)
-	assert.Less(t, len(statusBytes), len(listBytes))
+	assert.Less(t, len(statusBytes), len(feedBytes), "polling status should have a smaller payload than full feed summaries")
 }
 
 func TestUpdateFeed_LanguageChangeRedownload(t *testing.T) {

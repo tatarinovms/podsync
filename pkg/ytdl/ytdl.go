@@ -797,27 +797,6 @@ func (dl *YoutubeDl) SetCookiesFile(path string) {
 	dl.cookiesFile = path
 }
 
-func (dl *YoutubeDl) SetCookiesFromBrowser(browser string) {
-	dl.cfgMu.Lock()
-	defer dl.cfgMu.Unlock()
-	dl.cookiesFromBrowser = browser
-}
-
-func (dl *YoutubeDl) SetProxy(proxy string) {
-	dl.cfgMu.Lock()
-	defer dl.cfgMu.Unlock()
-	dl.proxy = proxy
-}
-
-func (dl *YoutubeDl) SetProxies(proxies map[string]string) {
-	dl.cfgMu.Lock()
-	defer dl.cfgMu.Unlock()
-	dl.proxies = make(map[string]string, len(proxies))
-	for k, v := range proxies {
-		dl.proxies[strings.ToLower(k)] = v
-	}
-}
-
 func (dl *YoutubeDl) GetBinaryPath() string {
 	dl.cfgMu.RLock()
 	defer dl.cfgMu.RUnlock()

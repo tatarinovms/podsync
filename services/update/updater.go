@@ -32,8 +32,6 @@ type Downloader interface {
 	PlaylistMetadata(ctx context.Context, url string) (metadata ytdl.PlaylistMetadata, err error)
 }
 
-type TokenList []string
-
 type Manager struct {
 	feedsMu    sync.RWMutex
 	hostname   string

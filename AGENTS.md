@@ -180,8 +180,9 @@ This file provides comprehensive architecture guidance, development workflows, a
 ## 4. Web Admin Console & REST API (`services/web/`)
 
 - Accessible at `/admin` (SPA modularized across `index.html`, `admin.css`, `admin.js`, and `theme.js`, embedded via `//go:embed ui/*`).
+- Before changing the UI, read [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md). It is the source of truth for visual direction, theme tokens, components, accessibility, responsive behavior, and UI review. Keep this section focused on product behavior and architecture rather than duplicating the design guide.
 - **UI Architecture**:
-  - **Sidebar Navigation (`.sidebar`)**: Live podcast count badges, quick filters (All, Active, Errors, Audiobooks), and real-time disk storage gauge. Settings are grouped into **Sources & downloads** (API keys, downloader/network), **System** (overview, backup & restore), and **Access & integrations** (security, password, MCP), each with nested tabs and deep links (`#sources/downloader`, `#system/backup`, `#access/mcp`); legacy `#tokens`, `#downloader`, and `#mcp` links still resolve.
+  - **Sidebar Navigation (`.app-sidebar`)**: Live podcast count badges, quick filters (All, Active, Errors, Audiobooks), and real-time disk storage gauge. Settings are grouped into **Sources & downloads** (API keys, downloader/network), **System** (overview, backup & restore), and **Access & integrations** (security, password, MCP), each with nested tabs and deep links (`#sources/downloader`, `#system/backup`, `#access/mcp`); legacy `#tokens`, `#downloader`, and `#mcp` links still resolve.
   - **Dual Library Views**: Compact card grid (`#view-mode-cards`) and structured tabular list (`#view-mode-list`) with persistent view selection.
   - **Dedicated Podcast View (`.feed-detail`)**:
     - **Header**: High-resolution artwork, provider badge, show title, subtitle, and prominent **Subscribe** button.
@@ -194,25 +195,14 @@ This file provides comprehensive architecture guidance, development workflows, a
   - **Podsync Updates**: Native Linux/macOS installations can check GitHub Releases, verify `checksums.txt`, atomically replace the executable, and restart. Automatic checks cache release data for ten minutes; **Check updates** uses `GET /api/v1/system/update?force=true` to bypass that cache. Docker installations must update the image from the host.
   - **Local UI Dependencies**: Bootstrap CSS/JS, Bootstrap Icons/fonts, and the QR library are embedded; the admin console must not depend on third-party CDNs.
 - **MCP client setup**: Ready-to-use examples target OpenCode v2 (JSON), Hermes Agent (YAML), and Codex (TOML). The status badge runs authenticated `initialize` against `/mcp`; it verifies browser access, not another client's connection. OpenCode and Codex discover `.agents/skills/podsync/`; Hermes uses `~/.hermes/skills/podsync/`.
-- **Button Standards & Layout Metrics**:
-  - **Modal & Card Action Pairs**: Every action pair (Cancel / Close on the left, Save / Update / Confirm on the right) uses standard `btn-sm` with `min-width: 105px` and 35px height on desktop (`padding: 6px 16px`, `font-size: 0.875rem`, `line-height: 1.5`).
-  - **Mobile Touch Targets**: Under mobile viewports (`max-width: 575px`), action buttons automatically expand to `min-height: 44px` with `padding: 8px 16px` for touch accessibility.
-  - **Secondary Actions**: Use `.btn-secondary.btn-sm` (Neutral surface).
-  - **Primary Actions**: Use `.btn-brand.btn-sm` (Mauve accent `#cba6f7` / `#8839ef`).
-  - **Presets**: Compact badges and cron interval buttons use `.btn-xs` (`font-size: 0.78rem`, `padding: 2px 8px`, `border-radius: 6px`).
-- **Brand Colors (Catppuccin Mocha & Latte)**:
-  - All UI elements must strictly use project CSS variables (`--ctp-*`).
-  - Never allow raw Bootstrap defaults (`#0d6efd`, slate `#2b3035`) to leak into backgrounds or buttons.
-  - Primary buttons must use `.btn-brand` (Mauve).
+- **UI Design & Accessibility**: Follow [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md) for visual rules, theme tokens, component behavior, responsive layouts, accessibility, and UI review. Keep theme tokens and interaction behavior consistent with that guide.
 - **Modal Lifecycle Reliability**:
   - Never use `bootstrap.Modal.getInstance(el).hide()` directly as it can return `null`.
   - Always use `closeModal(modalId)` which leverages `bootstrap.Modal.getOrCreateInstance(el)` and ensures DOM backdrop/class cleanup.
 - **Instant Feed Rebuild**: Saving feed settings (`UpdateFeed`) immediately triggers `m.updates <- f` so changes (`private_feed`, `title`, `author`, `custom cover`) appear in `{feed_id}.xml` right away.
-- **Strict English-Only Interface**:
-  - The Web Admin Console is strictly English-only.
-  - All navigation labels, headings, subtitles, button labels, forms, placeholders, badges, status indicators, empty states, modals, and notifications must be written in English.
-  - Never hardcode Russian or other non-English text in HTML templates, JavaScript code, or backend default values (e.g. default personal feed title is `My Feed`, not `Моя лента`).
-  - User-provided Cyrillic titles used as slugs/IDs must be safely transliterated to ASCII/Latin slugs automatically (`transliterateCyrillic`) with visual validation.
+- **English Interface and User Content**:
+  - Follow the English-only interface and user-content preservation rules in [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md).
+  - User-provided Cyrillic titles used as slugs/IDs must be safely transliterated to ASCII/Latin slugs (`transliterateCyrillic`) while preserving the original display text.
 
 ### REST API Endpoints (`/api/v1`)
 | Method | Endpoint | Description |
@@ -316,9 +306,11 @@ before serving; proxied initialization preserves the daemon's version.
 4. **Instant XML Rebuild on Config Change**: Whenever feed metadata or `private_feed` is updated, ensure `m.updates <- f` is queued so the XML file on disk reflects changes immediately.
 5. **Private Feeds Guarantee**: Generates `<itunes:block>yes</itunes:block>` in RSS XML when `feed.PrivateFeed || cfg.PrivateFeed`. Both in-memory `Config`, BadgerDB `Feed`, and `config.toml` must be kept in sync.
 6. **Path Traversal Protection**: Any file or directory operations (`AudiobookDir`, `DeleteAudiobookDir`, uploads) must strictly validate with `filepath.Clean` and verify `filepath.Rel` stays inside the configured parent directory.
-7. **Strict Brand & Theme Compliance (Catppuccin Mocha & Latte)**:
-   - When modifying Web UI, strictly adhere to Catppuccin color tokens. Never let default Bootstrap blue or slate-gray leak through.
-   - Synchronize all Web UI files (`index.html`, `admin.css`, `admin.js`, `theme.js`) byte-for-byte between `services/web/ui/` and root `html/`.
+7. **Web UI Design and Theme Source of Truth**:
+   - Before making UI changes, follow [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md) for visual rules, theme tokens, component behavior, accessibility, responsive layouts, and review checks.
+   - `tokens/podsync.json` is the canonical theme-token source. Do not edit the generated theme block in `admin.css` by hand; run `python3 scripts/build_podsync_theme.py` after token changes and verify with `python3 scripts/build_podsync_theme.py --check`.
+   - Keep all Web UI files (`index.html`, `admin.css`, `admin.js`, `theme.js`) byte-for-byte synchronized between `services/web/ui/` and root `html/`.
+
 8. **Proper Agent Skill Formatting (`SKILL.md`)**:
    - In YAML frontmatter, always enclose scalar string values in double quotes (`"..."`).
    - Keep `.agents/skills/podsync/SKILL.md` and user config skill directories synchronized.
@@ -332,14 +324,11 @@ before serving; proxied initialization preserves the daemon's version.
      5. Update `AGENTS.md` (tool count and list in Section 5).
      6. Update `SKILL.md` (and propagate to all 4 skill locations: `.agents/skills/podsync/`, `.gemini/skills/podsync/`, `~/.gemini/config/skills/podsync/`, `~/.gemini/antigravity-cli/skills/podsync/`).
      7. Run `go test -v -run 'Test(MCPToolsDocumentationSync|AdminManagerMCPCoverage)' ./pkg/mcp/...` to verify tool documentation and explicit MCP coverage for every admin capability.
-10. **Button Metrics & Interaction Consistency**:
-    - Preserve unified action pair button metrics: standard `btn-sm`, `min-width: 105px`, 35px desktop height, and >= 44px mobile touch target.
-    - Cancel / Close buttons must always precede Save / Update / Confirm buttons, with secondary styling on the left and Mauve `.btn-brand` primary styling on the right.
-11. **Strict English-Only Web UI (Internationalization Standard)**:
-    - The Web Admin Console interface must be 100% in English.
-    - All tab titles, navigation items, page headings, subtitles, button labels, form placeholders, badges, status indicators, empty states, modal text, and notifications must strictly be written in English.
-    - Never introduce Russian, Cyrillic, or any non-English text into HTML templates, JavaScript code, or backend default strings (e.g. default personal feed name is `My Feed`, never `Моя лента`).
-    - User input containing Cyrillic or non-ASCII characters (e.g., feed titles used as URL slugs/IDs) must be safely handled (e.g. automatic transliteration to ASCII/Latin slugs via `transliterateCyrillic` and red outline/validation for invalid characters).
+10. **UI Interaction Consistency**:
+    - Follow the component sizing, action hierarchy, responsive touch-target, and accessibility rules in [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md); preserve established shared component behavior when restyling.
+11. **English-Only Web UI**:
+    - Follow [`docs/dev/DESIGN.md`](docs/dev/DESIGN.md) for English interface text and preservation of user-provided content.
+    - User-provided Cyrillic or non-ASCII identifiers must be safely transliterated to ASCII/Latin slugs via `transliterateCyrillic`, without rewriting the original display content.
 12. **Mandatory Documentation & Skills Review After Changes**:
     - Before completing any change, review its impact on `README.md`, `README_RU.md`, `docs/`, and `.agents/skills/`. Update affected documentation and skills as part of the same change.
     - Keep English and Russian documentation consistent: update both README files and the corresponding guides in `docs/` and `docs/ru/` whenever documented behavior changes.

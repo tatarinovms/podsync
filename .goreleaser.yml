@@ -41,6 +41,9 @@ changelog:
       - Merge branch
 
 release:
+  draft: true
+  extra_files:
+    - glob: extensions/*.xpi
   footer: |
     # Docker images
     ```

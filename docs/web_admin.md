@@ -38,6 +38,9 @@ PODSYNC_ADMIN_USERNAME=admin
 PODSYNC_ADMIN_PASSWORD=your-secure-password
 ```
 
+Save the config as `config/config.toml` beside your Compose project. Mount the
+whole config directory so Web Admin can save settings atomically.
+
 Example in `docker-compose.yml`:
 
 ```yaml
@@ -49,11 +52,12 @@ services:
     ports:
       - "8080:8080"
     environment:
+      - PODSYNC_CONFIG_PATH=/app/config/config.toml
       - PODSYNC_ADMIN_ENABLED=true
       - PODSYNC_ADMIN_USERNAME=admin
       - PODSYNC_ADMIN_PASSWORD=your-secure-password
     volumes:
-      - ./config.toml:/app/config.toml
+      - ./config:/app/config
       - ./data:/app/data
       - ./db:/app/db
     healthcheck:
@@ -231,7 +235,10 @@ Activity groups search, severity and feed filters above refresh and maintenance 
 
 The admin console is powered by a JSON REST API that can also be used for automation:
 
-Endpoints under `/api/v1/` require authentication (Session Cookie or HTTP Basic Auth), except public authentication endpoints (`/api/v1/auth/status`, `/api/v1/auth/login`, `/api/v1/auth/logout`).
+Management endpoints use a session cookie or HTTP Basic Auth. Auth status,
+login, and logout are public. [Personal Feed quick-add](personal-feeds.md)
+uses a feed-scoped token instead of admin authentication. See the
+[REST API reference](dev/API_GUIDELINES.md) for request and response examples.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
@@ -240,7 +247,7 @@ Endpoints under `/api/v1/` require authentication (Session Cookie or HTTP Basic 
 | `/api/v1/auth/logout` | `POST` | Invalidate session |
 | `/api/v1/auth/password` | `POST` | Change admin password (requires current password) |
 | `/api/v1/auth/security` | `GET`, `POST` | Get or update brute-force rate limiting settings (max attempts, window, lockout) |
-| `/api/v1/telegram` | `GET`, `POST` | Inspect bot status; `POST` actions `pair`, `test`, and `disconnect` require admin authentication. |
+| `/api/v1/telegram` | `GET`, `PUT`, `POST` | Inspect status, save bot settings, or run pairing, test, disconnect, and clear-token actions. |
 | `/api/v1/system/errors` | `GET` | List download errors with diagnostic causes and recommendations |
 | `/api/v1/system/recent` | `GET` | List recent successfully downloaded episodes |
 | `/api/v1/system/status` | `GET` | High-level status snapshot (sync schedules, 24h count, active errors) |
@@ -281,6 +288,7 @@ Endpoints under `/api/v1/` require authentication (Session Cookie or HTTP Basic 
 | `/api/v1/downloader/cookies` | `POST` | Save or upload new Netscape cookies.txt content |
 | `/api/v1/downloader/cookies` | `DELETE` | Clear and delete installed cookies.txt file |
 | `/api/v1/downloader/test` | `POST` | Test URL extraction with yt-dlp and configured cookies/proxy |
+| `/api/v1/downloader/check` | `GET` | Compare the installed yt-dlp version with the latest release |
 | `/api/v1/network` | `GET` | Get custom DNS servers for provider API and RSS metadata requests |
 | `/api/v1/network` | `POST` | Update custom DNS servers (`dns_servers`) |
 

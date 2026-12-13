@@ -1,10 +1,10 @@
 # Podsync Share for Firefox
 
-This Firefox extension sends the current browser tab to a selected Podsync personal feed.
+This Firefox extension sends the current browser tab to a selected Podsync personal feed. For Chrome, see the [Chrome installation guide](../podsync-chrome/README.md).
 
 ## Install
 
-Download the [signed Podsync Share `.xpi`](https://github.com/tatarinovms/podsync/releases/download/v2.27.0/924c9395d5e947a39fac-1.0.5.xpi), open it in Firefox, and approve the installation.
+Download the [signed Podsync Share `.xpi`](https://github.com/tatarinovms/podsync/releases/download/v2.28.1/924c9395d5e947a39fac-1.0.7.xpi), open it in Firefox, and approve the installation.
 
 Open **Connection settings** and enter the public Podsync API URL ending in `/api/v1`, plus the same administrator username and password used for Web Admin. Select **Save and load feeds** and approve the Firefox prompt for your Podsync server. Select a Personal Feed, and use **Add current tab** on a supported page.
 
@@ -12,9 +12,11 @@ Open **Connection settings** and enter the public Podsync API URL ending in `/ap
 
 The extension requests only `activeTab` and `storage` up front. Firefox grants `activeTab` when you open the popup, which is enough to read the URL and title of the current tab.
 
-Access to your Podsync server is an optional host permission requested for that server's origin when you save the connection settings. There is no permanent `<all_urls>` access; if you change the Podsync URL, Firefox asks for access to the new origin. Revoking the permission in Firefox's add-on manager stops all network access until you save the settings again.
+Access to your Podsync server is an optional permission for its scheme and hostname, requested when you save the connection settings. There is no permanent `<all_urls>` access. Revoking the permission in Firefox's add-on manager stops all network access until you save the settings again.
 
 ## Install for testing
+
+The source and signed download use the shared transparent icons based on `AppAssets_icon`.
 
 1. Open `about:debugging#/runtime/this-firefox` in Firefox.
 2. Select **Load Temporary Add-on**.
@@ -28,7 +30,7 @@ Temporary add-ons are removed when Firefox restarts.
 
 ## Tests
 
-Run the dependency-free extension suite from the repository root:
+Run the dependency-free extension suite for Firefox and Chrome from the repository root:
 
 ```bash
 node extensions/podsync-firefox/tests/popup_test.js
@@ -38,6 +40,6 @@ The suite covers provider URL validation (`youtube.com`, `youtu.be`, `vkvideo.ru
 
 ## Security
 
-The server URL, username, and password are stored only in Firefox's extension-local storage. They are sent only to the configured Podsync API over HTTPS. Do not use an HTTP URL except for `localhost` during development.
+The server URL, username, and password are stored only in Firefox's extension-local storage. Remote Podsync servers require HTTPS; HTTP is allowed for `localhost` and `127.0.0.1`.
 
 The extension transmits the administrator credentials and the URL/title of the tab you explicitly add, only to the configured Podsync server. It performs no analytics, tracking, or third-party data sharing.

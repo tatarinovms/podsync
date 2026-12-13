@@ -1,5 +1,5 @@
 // Shared helpers for the Podsync Share extension.
-// Loaded before popup.js in Firefox and required directly by the extension tests.
+// Loaded before popup.js in both browsers and required directly by the extension tests.
 (function (global) {
   'use strict';
 
@@ -57,7 +57,7 @@
     return new URL(apiBase(value)).origin;
   }
 
-  // Firefox's btoa only accepts Latin-1, so encode the credentials as UTF-8 first.
+  // btoa only accepts Latin-1, so encode the credentials as UTF-8 first.
   function base64Encode(text) {
     const bytes = new TextEncoder().encode(String(text));
     let binary = '';

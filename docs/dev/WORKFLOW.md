@@ -10,7 +10,7 @@ This guide details the standard development lifecycle, test procedures, tagging,
 
 ### 1.1 Prerequisites
 Install required binaries:
-- **Go**: 1.25.8 (`go version`)
+- **Go**: use the version declared in [`go.mod`](../../go.mod) (`go version`)
 - **yt-dlp**: Latest release (`yt-dlp --version`)
 - **ffmpeg**: Required for audio transcoding and ID3 cover extraction (`ffmpeg -version`)
 
@@ -28,10 +28,9 @@ sudo chmod a+rx /usr/local/bin/yt-dlp
 ```
 
 ### 1.2 Running Locally
-Copy sample configuration:
-```bash
-cp config.toml.example config.toml
-```
+Create the [minimal `config.toml`](../../README.md#1-create-configtoml) in the
+repository root. Use [`config.toml.example`](../../config.toml.example) as a
+reference for additional settings.
 
 Build and run:
 ```bash
@@ -122,6 +121,13 @@ cp services/web/ui/admin.css html/admin.css
 cp services/web/ui/theme.js html/theme.js
 ```
 
+The [artwork sources](../img/AppAssets_icon/) contain only the originals used by
+Podsync. Copy updated web icons (`favicon.ico`, `favicon-16x16.png`,
+`favicon-32x32.png`, and `apple-touch-icon.png`) to both UI directories. The touch
+icon also supplies the sign-in and navbar logo. Both extensions use the
+transparent PNGs in `extensions/podsync-firefox/icons/` derived from the 128 px
+source. Rebuild both archives after changing those PNGs.
+
 The embedded admin UI reads `services/web/ui/`; local storage's `Local.Open`
 serves the root `html/` assets when web UI serving is enabled. Both paths are
 currently used and `TestAdminUIAssetMirror` fails if they diverge.
@@ -170,8 +176,7 @@ Follow conventional commit prefixes:
    ```bash
    # Replace vX.Y.Z with the intended release version.
    git tag -a vX.Y.Z -m "Release vX.Y.Z"
-   git push origin main
-   git push origin refs/tags/vX.Y.Z
+   git push --atomic origin main refs/tags/vX.Y.Z
    ```
 
 GoReleaser publishes native archives as
@@ -179,8 +184,9 @@ GoReleaser publishes native archives as
 `Podsync_2.23.8_Linux_x86_64.tar.gz`). Keep this exact format: the built-in
 native updater selects an archive by that name before verifying its checksum.
 
-Before marking a release as **Latest**, verify that it contains
-`checksums.txt` and the expected native archives. A Firefox-extension-only
+The release job creates a draft and checks that it contains `checksums.txt`,
+all four native archives, and the signed Firefox XPI before publishing it as
+**Latest**. A browser-extension-only
 release must be a pre-release or non-latest release; otherwise
 `/api/v1/system/update` will resolve an asset set that cannot update Podsync.
 
@@ -200,13 +206,39 @@ submission:
 4. Run `node extensions/podsync-firefox/tests/popup_test.js`; it covers URL
    normalisation, UTF-8 Basic Auth encoding, API errors, format/resolution
    selection, and the queued confirmation flow.
-5. Create the ZIP with files at the archive root, submit it to AMO without a
-   separate generated-source bundle, and attach the signed `.xpi` directly to a
-   GitHub Release.
+5. Create the ZIP with `manifest.json` at the archive root and the shared transparent PNGs
+   in `icons/`. For version 1.0.7:
+
+   ```bash
+   (cd extensions/podsync-firefox && zip -X -FS ../podsync-firefox-1.0.7.zip manifest.json lib.js popup.js popup.html popup.css icons/*.png)
+   ```
+
+   Submit the ZIP to AMO. Download the signed `.xpi` and keep just the current
+   signed file in `extensions/`. GoReleaser uploads it to the native GitHub Release.
 6. Use a direct release-asset URL in README files; do not link to a moving
    `releases/latest` page or a GitHub source/archive URL.
 
-### 4.4 Backup Operations
+### 4.4 Chrome Extension Packaging
+
+Run `node extensions/podsync-chrome/build.js` to generate the unpacked
+Manifest V3 package in `extensions/podsync-chrome/dist`, then load that directory
+from `chrome://extensions` with **Developer mode** enabled. Edit the shared
+popup files in `extensions/podsync-firefox/`, not the generated copy. The build
+copies the version and icon declarations from the Firefox manifest, bundles the shared transparent PNG icons, and removes Gecko metadata.
+The popup test command above covers both package variants.
+
+For user downloads, regenerate the versioned ZIP in `extensions/` with the
+manifest at the archive root. The following example matches the current
+manifest version; update the filename and the Chrome links in both READMEs,
+both Personal Feeds guides, and the Chrome guide when the version changes.
+
+```bash
+node extensions/podsync-chrome/build.js
+(cd extensions/podsync-chrome/dist && zip -X -FS ../../podsync-chrome-1.0.7.zip manifest.json lib.js popup.js popup.html popup.css icons/*.png)
+unzip -t extensions/podsync-chrome-1.0.7.zip
+```
+
+### 4.5 Backup Operations
 
 For offline export and restore:
 
@@ -236,12 +268,19 @@ metadata, use `make docker` or pass `--build-arg TAG=...` and
 `unknown`; release workflows pass their tag and commit explicitly.
 
 ### 5.2 Running with Docker Compose
+
+Save the Docker config as `config/config.toml` before starting the repository's
+Compose example. For a previous single-file mount, see the
+[Docker migration note](../deployment_guide_agents.md#42-upgrading-docker--docker-compose).
+
 ```bash
 docker compose up -d
 docker compose logs -f podsync
 ```
 
 ### 5.3 Volumes to Mount
-- `/app/data/`: Podsync data directory (BadgerDB and downloaded media).
-- `/app/config.toml`: Path to active config file.
+- `/app/data/`: Podsync data directory (downloaded media and runtime files).
+- `/app/db/`: BadgerDB directory in the Compose example.
+- `/app/config/`: Writable config directory; set `PODSYNC_CONFIG_PATH` to
+  `/app/config/config.toml` so plain Docker runs use the same path as Compose.
 - `/data/audiobooks`: Local directory containing audiobook subfolders.

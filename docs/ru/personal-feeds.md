@@ -60,10 +60,15 @@
 
 ---
 
-### Расширение Firefox Podsync Share
-Установите [подписанный `.xpi`](https://github.com/tatarinovms/podsync/releases/download/v2.27.0/924c9395d5e947a39fac-1.0.5.xpi) и подтвердите установку в Firefox. Откройте **Connection settings**, укажите публичный URL Podsync с `/api/v1` и те же учётные данные администратора, что используются в Web Admin, затем нажмите **Save and load feeds** и подтвердите запрос Firefox на доступ к этому серверу.
+### Расширение для браузеров: Podsync Share
+
+#### Firefox
+Установите [подписанный `.xpi`](https://github.com/tatarinovms/podsync/releases/download/v2.28.1/924c9395d5e947a39fac-1.0.7.xpi) и подтвердите установку в Firefox. Откройте **Connection settings**, укажите публичный URL Podsync с `/api/v1` и те же учётные данные администратора, что используются в Web Admin, затем нажмите **Save and load feeds** и подтвердите запрос Firefox на доступ к этому серверу.
 
 Расширение принимает только страницы YouTube, VK Video (`vkvideo.ru`, `vk.com`, `vk.ru`) и Rutube. Для текущей вкладки используется `activeTab`, а необязательное разрешение на адрес запрашивается только для вашего сервера Podsync, поэтому постоянного доступа ко всем сайтам нет. Выберите Personal Feed, MP3 Audio или MP4 Video и качество; максимальное разрешение появляется только для Video. После принятия ссылки сервером окно расширения покажет название ленты и ID поставленного в очередь эпизода и останется открытым, пока вы его не закроете. Учётные данные хранятся в локальном хранилище расширения Firefox и отправляются только на настроенный сервер Podsync. Для разработки загрузите исходники через `about:debugging#/runtime/this-firefox`. См. [`extensions/podsync-firefox/README.md`](../../extensions/podsync-firefox/README.md).
+
+#### Chrome
+[Скачайте ZIP для Chrome](../../extensions/podsync-chrome-1.0.7.zip?raw=true) и распакуйте его. Откройте `chrome://extensions`, включите **Режим разработчика**, нажмите **Загрузить распакованное расширение** и выберите папку с `manifest.json`. Окно поддерживает те же сайты, настройки и подтверждение отправки, что и в Firefox. Расширение отдельно запрашивает доступ к вашему серверу Podsync и хранит учётные данные в локальном хранилище расширения Chrome. См. [руководство по установке](../../extensions/podsync-chrome/README.md).
 
 ---
 

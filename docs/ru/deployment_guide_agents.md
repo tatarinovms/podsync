@@ -55,34 +55,27 @@ sudo chown -R podsync:podsync /etc/podsync
 
 ### Шаг 1.3: Установка бинарника Podsync
 
-#### Вариант A: Загрузка готового релиза (однострочник для агентов)
-Агенты могут автоматически определить архитектуру процессора (`x86_64` или `arm64`) и скачать релиз с GitHub:
+#### Вариант A: Установка готового бинарника
+
+Из [последнего стабильного релиза](https://github.com/tatarinovms/podsync/releases/latest)
+скачайте Linux-архив для своей архитектуры (`x86_64` или `arm64`) и
+`checksums.txt` в пустую папку. Проверьте архив перед распаковкой:
 
 ```bash
-# Автоопределение архитектуры и получение последнего тега релиза
-ARCH=$(uname -m)
-case "$ARCH" in
-  x86_64) GORELEASER_ARCH="x86_64" ;;
-  aarch64|arm64) GORELEASER_ARCH="arm64" ;;
-  *) echo "Неподдерживаемая архитектура: $ARCH" && exit 1 ;;
-esac
+# Подставьте версию вместо <version>; для ARM64 замените x86_64 на arm64.
+archive='Podsync_<version>_Linux_x86_64.tar.gz'
+(
+  set -e
+  awk -v file="$archive" '$2 == file' checksums.txt | sha256sum --check --strict
+  tar -xzf "$archive" podsync
+)
+```
 
-# Получение последней версии через GitHub API (или фиксированная fallback-версия "v2.19.0")
-LATEST_TAG=$(curl -s "https://api.github.com/repos/tatarinovms/podsync/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-if [ -z "$LATEST_TAG" ]; then
-  LATEST_TAG="v2.19.0"
-fi
-VERSION_NUM="${LATEST_TAG#v}"
+Только если проверка прошла, установите распакованный бинарник:
 
-echo "Скачивание Podsync $LATEST_TAG для Linux $GORELEASER_ARCH..."
-TAR_URL="https://github.com/tatarinovms/podsync/releases/download/${LATEST_TAG}/Podsync_${VERSION_NUM}_Linux_${GORELEASER_ARCH}.tar.gz"
-
-# Скачивание и распаковка бинарника в /opt/podsync/bin
-curl -sSL "$TAR_URL" | sudo tar -xz -C /opt/podsync/bin podsync
-sudo chmod +x /opt/podsync/bin/podsync
-
-# Проверка бинарного файла
-/opt/podsync/bin/podsync --version || /opt/podsync/bin/podsync --help
+```bash
+sudo install -m 0755 ./podsync /opt/podsync/bin/podsync
+/opt/podsync/bin/podsync --help
 ```
 
 #### Вариант B: Сборка из исходников
@@ -202,7 +195,7 @@ sudo journalctl -u podsync -f -n 50
 
 Проверка доступности healthcheck:
 ```bash
-curl -I http://localhost:8080/health/ready
+curl -fsS http://localhost:8080/health/ready
 ```
 
 ---
@@ -213,11 +206,11 @@ curl -I http://localhost:8080/health/ready
 
 ### Шаг 2.1: Создание структуры папок
 ```bash
-mkdir -p podsync-compose/{data,db}
+mkdir -p podsync-compose/{config,data,db}
 cd podsync-compose
 ```
 
-### Шаг 2.2: Создание `config.toml`
+### Шаг 2.2: Создание `config/config.toml`
 ```toml
 [server]
 port = 8080
@@ -256,10 +249,12 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    environment:
+      PODSYNC_CONFIG_PATH: /app/config/config.toml
     volumes:
       - ./data:/app/data/
       - ./db:/app/db/
-      - ./config.toml:/app/config.toml
+      - ./config:/app/config
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/health/ready || exit 1"]
       interval: 30s
@@ -270,6 +265,9 @@ services:
 
 > **Мониторинг здоровья контейнера:** Секция `healthcheck:` проверяет `/health/ready`. Благодаря этому в выводе `docker ps`, в Portainer, Container Manager на Synology NAS и Uptime Kuma рядом с контейнером `podsync` сразу отображается зелёный статус `(healthy)`, подтверждающий готовность сервиса и базы данных.
 
+Подключайте каталог конфига, а не отдельный файл. При сохранении из Web Admin
+Podsync записывает временный файл рядом с конфигом и заменяет его целиком.
+
 ### Шаг 2.4: Запуск контейнера
 ```bash
 docker compose up -d
@@ -278,162 +276,48 @@ docker compose up -d
 docker compose logs -f
 
 # Проверка health
-curl -I http://localhost:8080/health/ready
+curl -fsS http://localhost:8080/health/ready
 ```
 
 ---
 
 ## 3. Настройка интеграции MCP с OpenCode и Hermes
 
-После запуска сервиса AI-агенты могут управлять подкастами через Model Context Protocol.
-
-В обновлённых сборках `podsync --mcp` проверяет
-`http://localhost:<server.port>/health/ready` и, если сервер готов, передаёт JSON-RPC
-в `POST /mcp` с Basic Auth из `[server.admin]`. Через это подключение доступны все
-34 инструмента, включая персональные ленты. Для полного списка библиотеки
-вызывайте `list_feeds` и `list_personal_feeds`. Локальный автопрокси использует
-обычный HTTP на настроенном порту; для HTTPS или другого хоста используйте
-удалённое подключение.
-
-После установки новой сборки перезапустите основной сервер и MCP-подключение
-клиента. При проксировании ответ `initialize` содержит версию основного сервера
-в `serverInfo.version`. Если прямой HTTP MCP показывает персональные ленты, а
-stdio сообщает об их недоступности, см. [диагностику MCP](./mcp.md#диагностика-старых-stdio-клиентов).
-
-### 3.1: OpenCode (`opencode.json` / `opencode.jsonc`)
-Добавьте в `opencode.json` в корне проекта или в `~/.config/opencode/opencode.json`:
-
-#### Вариант A: Удалённый режим SSE (когда Podsync запущен на сервере или в контейнере)
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "podsync": {
-      "type": "remote",
-      "url": "http://localhost:8080/mcp/sse",
-      "headers": {
-        "Authorization": "Basic YWRtaW46Q2hhbmdlTWVTZWNyZXRQYXNzd29yZCE="
-      }
-    }
-  }
-}
-```
-*(Примечание: `YWRtaW46...` — это base64 от `username:password`)*.
-
-#### Вариант B: Локальный режим Stdio
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "podsync": {
-      "type": "local",
-      "command": [
-        "/opt/podsync/bin/podsync",
-        "--config",
-        "/etc/podsync/config.toml",
-        "--mcp"
-      ]
-    }
-  }
-}
-```
-
----
-
-### 3.2: Настройка Hermes Agent
-Для окружений Hermes Agent / Nous Hermes (`hermes.json`):
-
-```json
-{
-  "mcpServers": {
-    "podsync": {
-      "command": "/opt/podsync/bin/podsync",
-      "args": [
-        "--config",
-        "/etc/podsync/config.toml",
-        "--mcp"
-      ],
-      "env": {
-        "PODSYNC_CONFIG_PATH": "/etc/podsync/config.toml"
-      }
-    }
-  }
-}
-```
-
-При подключении через SSE:
-```json
-{
-  "mcpServers": {
-    "podsync": {
-      "url": "http://127.0.0.1:8080/mcp/sse",
-      "headers": {
-        "Authorization": "Basic YWRtaW46Q2hhbmdlTWVTZWNyZXRQYXNzd29yZCE="
-      }
-    }
-  }
-}
-```
+Для OpenCode v2, Hermes Agent и Codex используйте [руководство по MCP](mcp.md)
+или сгенерируйте конфигурацию клиента в **Access & integrations → MCP**.
+В руководстве описаны транспорты, примеры и диагностика подключения.
 
 ---
 
 ## 4. Обновление существующих установок
 
-### 4.1: Обновление службы Linux Systemd (без потери данных)
+### 4.1: Обновление службы Linux Systemd
 
 Для нативной установки, где пользователь службы имеет право записи в исполняемый файл Podsync, предпочтительна карточка **System → Podsync Updates**. Она проверяет контрольную сумму GitHub Release, заменяет бинарник и перезапускает процесс. Используйте ручную процедуру ниже, если для каталога бинарника нужны повышенные права.
 
-Агенты могут выполнять следующий автоматизированный скрипт:
+Подготовьте и проверьте новый бинарник, как описано в
+[варианте A](#вариант-a-установка-готового-бинарника), но пока не устанавливайте его.
+Перед обновлением создайте [переносимый бэкап](#43-переносимый-бэкап-и-восстановление).
+Когда проверенный файл будет готов, выполните из его папки:
 
 ```bash
-# 1. Остановка сервиса
 sudo systemctl stop podsync
-
-# 2. Создание резервной копии текущего бинарника
-if [ -f /opt/podsync/bin/podsync ]; then
-  sudo cp /opt/podsync/bin/podsync /opt/podsync/bin/podsync.bak
-fi
-
-# 3. Определение архитектуры и скачивание релиза
-ARCH=$(uname -m)
-case "$ARCH" in
-  x86_64) GORELEASER_ARCH="x86_64" ;;
-  aarch64|arm64) GORELEASER_ARCH="arm64" ;;
-  *) echo "Неподдерживаемая архитектура: $ARCH" && exit 1 ;;
-esac
-
-LATEST_TAG=$(curl -s "https://api.github.com/repos/tatarinovms/podsync/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-if [ -z "$LATEST_TAG" ]; then
-  LATEST_TAG="v2.19.0"
-fi
-VERSION_NUM="${LATEST_TAG#v}"
-
-echo "Обновление Podsync до $LATEST_TAG ($GORELEASER_ARCH)..."
-TAR_URL="https://github.com/tatarinovms/podsync/releases/download/${LATEST_TAG}/Podsync_${VERSION_NUM}_Linux_${GORELEASER_ARCH}.tar.gz"
-
-curl -sSL "$TAR_URL" | sudo tar -xz -C /opt/podsync/bin podsync
-sudo chmod +x /opt/podsync/bin/podsync
-
-# Опционально: обновление yt-dlp
-if [ -f /usr/local/bin/yt-dlp ]; then
-  sudo /usr/local/bin/yt-dlp -U || true
-fi
-
-# 4. Запуск службы и проверка здоровья
+sudo cp /opt/podsync/bin/podsync /opt/podsync/bin/podsync.bak
+sudo install -m 0755 ./podsync /opt/podsync/bin/podsync
 sudo systemctl start podsync
-sleep 2
-
-if curl -fs "http://localhost:8080/health/ready" > /dev/null; then
-  echo "Podsync успешно обновлён до $LATEST_TAG и работает стабильно!"
-else
-  echo "Сбой healthcheck после обновления! Откат к резервной копии..."
-  sudo cp /opt/podsync/bin/podsync.bak /opt/podsync/bin/podsync
-  sudo systemctl restart podsync
-  exit 1
-fi
+curl -fsS --retry 5 --retry-connrefused http://localhost:8080/health/ready
 ```
 
+Если проверка готовности не прошла, сначала посмотрите журнал:
+`sudo journalctl -u podsync -n 50`. Возврат старого бинарника сам по себе
+не отменяет изменения базы данных.
+
 ### 4.2: Обновление Docker / Docker Compose
+
+Если старый Compose подключает `./config.toml` как отдельный файл, сначала
+скопируйте актуальный конфиг в `config/config.toml` и замените подключение
+каталога и переменную `PODSYNC_CONFIG_PATH` по примеру выше. Не меняйте тома
+`data` и `db`.
 
 Кнопка обновления в веб-панели намеренно не изменяет Docker-контейнеры. Для контейнерной установки выполните команды на Docker-хосте:
 
@@ -449,7 +333,7 @@ docker compose up -d
 # 3. Проверка статуса
 docker compose ps
 docker compose logs --tail=20 podsync
-curl -I http://localhost:8080/health/ready
+curl -fsS http://localhost:8080/health/ready
 ```
 
 ### 4.3: Переносимый бэкап и восстановление

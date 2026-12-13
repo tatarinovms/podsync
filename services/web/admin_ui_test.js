@@ -142,8 +142,10 @@ const adminHTML = fs.readFileSync(require('path').join(__dirname, 'ui/index.html
 assert(adminHTML.includes('./qrcode.min.js?v=1'), 'Missing local QRCode.js asset');
 assert(!adminHTML.includes('qrious'), 'QRious CDN reference remains in the admin UI');
 assert(fs.existsSync(require('path').join(__dirname, 'ui/qrcodejs.LICENSE')), 'Missing bundled QRCode.js license');
-assert(adminHTML.includes('./favicon.ico?v=1'), 'Missing local favicon reference');
-assert(fs.existsSync(require('path').join(__dirname, 'ui/favicon.ico')), 'Missing bundled favicon');
+for (const icon of ['favicon.ico?v=2', 'favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png']) {
+    assert(adminHTML.includes(`href="./${icon}"`), `Missing local icon reference: ${icon}`);
+    assert(fs.existsSync(require('path').join(__dirname, 'ui', icon.split('?')[0])), `Missing bundled icon: ${icon}`);
+}
 
 // Test 1: Empty library
 vm.runInContext('allFeeds = []; renderFeeds([]);', context);

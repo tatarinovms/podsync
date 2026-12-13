@@ -150,7 +150,10 @@ func TestAdminUIAssetRejectsGzipWhenDisabled(t *testing.T) {
 func TestAdminUIAssetMirror(t *testing.T) {
 	// AGENTS.md requires the embedded assets and the root html/ mirror to stay
 	// byte-for-byte identical; keep that invariant enforced by the test suite.
-	for _, name := range []string{"index.html", "admin.css", "admin.js", "theme.js", "select.js"} {
+	for _, name := range []string{
+		"index.html", "admin.css", "admin.js", "theme.js", "select.js",
+		"favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png",
+	} {
 		embedded, err := adminContent.ReadFile("ui/" + name)
 		require.NoError(t, err)
 		mirrored, err := os.ReadFile(filepath.Join("..", "..", "html", name))

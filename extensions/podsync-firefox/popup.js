@@ -5,6 +5,7 @@ const {
   request,
   serverOrigin
 } = globalThis.PodsyncShare;
+const extensionAPI = globalThis.browser ?? globalThis.chrome;
 
 const settingsForm = document.getElementById('settings-form');
 const shareForm = document.getElementById('share-form');
@@ -34,22 +35,22 @@ function setStatus(message, type = '') {
 }
 
 async function getConfig() {
-  return browser.storage.local.get({ apiURL: '', username: '', password: '', feedID: '', format: 'audio', quality: 'high', maxHeight: 0 });
+  return extensionAPI.storage.local.get({ apiURL: '', username: '', password: '', feedID: '', format: 'audio', quality: 'high', maxHeight: 0 });
 }
 
 function originPattern(value) {
-  return `${serverOrigin(value)}/*`;
+  // Host permissions match a scheme and hostname, not a TCP port.
+  const { protocol, hostname } = new URL(serverOrigin(value));
+  return `${protocol}//${hostname}/*`;
 }
 
 async function hasServerAccess(apiURL) {
-  return browser.permissions.contains({ origins: [originPattern(apiURL)] });
+  return extensionAPI.permissions.contains({ origins: [originPattern(apiURL)] });
 }
 
 async function requestServerAccess(apiURL) {
-  // Called directly from the settings submit handler: Firefox requires
-  // permissions.request() to run inside the user gesture, so no contains()
-  // check is awaited before it.
-  return browser.permissions.request({ origins: [originPattern(apiURL)] });
+  // Call directly from the submit handler to preserve the user gesture.
+  return extensionAPI.permissions.request({ origins: [originPattern(apiURL)] });
 }
 
 async function loadFeeds(config, selectedFeedID = '') {
@@ -67,7 +68,7 @@ async function loadFeeds(config, selectedFeedID = '') {
 }
 
 async function currentTab() {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await extensionAPI.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
 
@@ -128,7 +129,7 @@ settingsForm.addEventListener('submit', async event => {
     }
     await loadFeeds(config);
     config.feedID = feedSelect.value;
-    await browser.storage.local.set(config);
+    await extensionAPI.storage.local.set(config);
     sendResult.classList.add('hidden');
     sendSettings.classList.add('hidden');
     shareForm.classList.remove('hidden');
@@ -139,9 +140,9 @@ settingsForm.addEventListener('submit', async event => {
   }
 });
 
-feedSelect.addEventListener('change', () => browser.storage.local.set({ feedID: feedSelect.value }));
+feedSelect.addEventListener('change', () => extensionAPI.storage.local.set({ feedID: feedSelect.value }));
 for (const control of [formatSelect, qualitySelect, maxHeightSelect]) {
-  control.addEventListener('change', () => browser.storage.local.set({
+  control.addEventListener('change', () => extensionAPI.storage.local.set({
     format: formatSelect.value,
     quality: qualitySelect.value,
     maxHeight: Number(maxHeightSelect.value)

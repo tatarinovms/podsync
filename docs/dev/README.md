@@ -5,7 +5,6 @@ directory is specified.
 
 - [Architecture, queues, backups, browser integration, and data flow](./ARCHITECTURE.md)
 - [Package, extension, and repository responsibilities](./PROJECT_STRUCTURE.md)
-- [Technology stack and dependencies](./TECH_STACK.md)
 - [REST API conventions](./API_GUIDELINES.md)
 - [UI design system](./DESIGN.md)
 - [Development, testing, backup, extension, and release workflow](./WORKFLOW.md)

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Podsync Share",
-  "version": "1.0.5",
+  "version": "1.0.7",
   "description": "Add the current tab to a Podsync personal feed.",
   "permissions": ["activeTab", "storage"],
   "optional_host_permissions": [
@@ -11,11 +11,17 @@
   ],
   "action": {
     "default_title": "Add to Podsync",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
   },
   "icons": {
-    "48": "icon.svg",
-    "96": "icon.svg"
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
   },
   "browser_specific_settings": {
     "gecko": {

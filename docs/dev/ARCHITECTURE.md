@@ -15,7 +15,7 @@ flowchart TD
     subgraph Clients["Clients & Ingestion"]
         PApps["Podcast Clients\n(Apple, Pocket Casts, Overcast)"]
         AdminUser["Admin User\n(Browser / Web UI)"]
-        Firefox["Firefox Extension\n(Podsync Share)"]
+        BrowserExtension["Firefox / Chrome Extension\n(Podsync Share)"]
         AIAgents["AI Agents\n(Claude, Cursor, Antigravity)"]
     end
 
@@ -52,7 +52,7 @@ flowchart TD
     end
 
     AdminUser -->|HTTP / Basic Auth| WebServer
-    Firefox -->|Personal Feed REST API| WebServer
+    BrowserExtension -->|Personal Feed REST API| WebServer
     AIAgents -->|MCP Stdio / SSE| MCPServer
     PApps -->|GET /feed_id.xml| WebServer
     PApps -->|GET /feed_id/media.mp3| Storage
@@ -140,11 +140,11 @@ Core service orchestrating manually curated, universal podcast feeds:
 - Static requests for missing paths with an extension return `404`; extensionless routes fall back to `index.html` for client-side navigation.
 - The root `html/` mirror is kept byte-for-byte identical and verified by `TestAdminUIAssetMirror`.
 
-### 2.9 Firefox Extension (`extensions/podsync-firefox/`)
-- A zero-build WebExtension sends only supported YouTube, VK Video (`vkvideo.ru`, `vk.com`, `vk.ru`), and Rutube pages to a selected Personal Feed.
-- Install-time permissions are limited to `activeTab` and `storage`; host access to the configured Podsync server is an optional permission requested for that origin, and the extension has no permanent `<all_urls>` access.
-- The popup stores the Podsync API URL and administrator credentials in Firefox extension-local storage, lets the user choose audio/video quality, and shows maximum resolution only for video. After enqueue it displays the feed name and episode ID until the user closes the window.
-- Shared URL normalisation, UTF-8 Basic Auth, request, and payload logic lives in `lib.js`; `tests/popup_test.js` verifies it without external dependencies.
+### 2.9 Browser Extensions (`extensions/`)
+- A shared Manifest V3 popup for Firefox and Chrome sends only supported YouTube, VK Video (`vkvideo.ru`, `vk.com`, `vk.ru`), and Rutube pages to a selected Personal Feed.
+- Install-time permissions are limited to `activeTab` and `storage`; host access to the configured Podsync server is an optional permission requested for the configured scheme and hostname, and the extension has no permanent `<all_urls>` access.
+- The popup stores the Podsync API URL and administrator credentials in browser extension-local storage, lets the user choose audio/video quality, and shows maximum resolution only for video. After enqueue it displays the feed name and episode ID until the user closes the window.
+- Shared popup and helper code lives in `extensions/podsync-firefox/`; `extensions/podsync-chrome/build.js` assembles an unpacked Chrome package with PNG icons. Both variants are tested by `extensions/podsync-firefox/tests/popup_test.js`.
 - The extension uses the same authenticated REST API as the Web Admin Console; it is an optional client and introduces no separate backend protocol.
 
 ---

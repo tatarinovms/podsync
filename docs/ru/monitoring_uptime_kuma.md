@@ -130,26 +130,17 @@ Podsync предоставляет как публичные легковесн�
 
 ### 5.1 Добавление healthcheck в `docker-compose.yml`
 
-В официальном контейнере Podsync (на базе Alpine Linux) утилита `wget` доступна по умолчанию. Добавьте блок `healthcheck` в сервис:
+В [примере Compose](../../docker-compose.yml) уже есть проверка
+`/health/ready`. Если используете свой файл, добавьте этот `healthcheck`
+в секцию сервиса Podsync:
 
 ```yaml
-services:
-  podsync:
-    container_name: podsync
-    image: ghcr.io/tatarinovms/podsync:latest
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - ./data:/app/data/
-      - ./db:/app/db/
-      - ./config.toml:/app/config.toml
-    healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/health/ready || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+healthcheck:
+  test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/health/ready || exit 1"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 10s
 ```
 
 Примените изменения:
@@ -175,56 +166,7 @@ docker ps --filter "name=podsync" --format "{{.Names}}: {{.Status}}"
 
 ---
 
-## 6. Готовый пресет для импорта в Uptime Kuma (JSON)
-
-Вы можете скопировать этот JSON и импортировать его в Uptime Kuma через **Настройки → Резервное копирование → Импорт**:
-
-```json
-{
-  "version": "1.23.0",
-  "notificationList": [],
-  "monitorList": [
-    {
-      "name": "Podsync - Core Service & DB Readiness",
-      "type": "http",
-      "url": "https://podsync.example.com/health/ready",
-      "interval": 60,
-      "retryInterval": 30,
-      "maxretries": 2,
-      "accepted_statuscodes_json": "[\"200-299\"]"
-    },
-    {
-      "name": "Podsync - Download Errors & Cookies Alert",
-      "type": "json-query",
-      "url": "https://podsync.example.com/api/v1/system/status",
-      "interval": 180,
-      "retryInterval": 60,
-      "maxretries": 1,
-      "authMethod": "basic",
-      "basic_auth_user": "admin",
-      "basic_auth_pass": "CHANGE_ME_TO_ADMIN_PASSWORD",
-      "jsonPath": "$.failed_episodes",
-      "expectedValue": "0"
-    },
-    {
-      "name": "Podsync - RSS Feed Delivery",
-      "type": "keyword",
-      "url": "https://podsync.example.com/YOUR_FEED_ID.xml",
-      "interval": 300,
-      "retryInterval": 60,
-      "maxretries": 2,
-      "keyword": "</rss>"
-    }
-  ]
-}
-```
-
-> [!NOTE]
-> После импорта замените `podsync.example.com`, `CHANGE_ME_TO_ADMIN_PASSWORD` и `YOUR_FEED_ID` на реальные параметры вашего инстанса.
-
----
-
-## 7. Настройка каналов оповещений
+## 6. Настройка каналов оповещений
 
 В Uptime Kuma (**Настройки → Уведомления**) рекомендуется подключить:
 

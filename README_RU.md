@@ -12,7 +12,7 @@ Podsync превращает видеоканалы, плейлисты, гот�
 
 Этот форк расширяет [mxpv/podsync](https://github.com/mxpv/podsync) персональными лентами, импортом аудиокниг, веб-панелью и интеграцией MCP.
 
-[Возможности](#возможности) · [Быстрый старт](#быстрый-старт) · [Настройка](#настройка) · [Firefox](#расширение-firefox) · [MCP](#ai-клиенты-и-mcp) · [Документация](#документация)
+[Возможности](#возможности) · [Быстрый старт](#быстрый-старт) · [Настройка](#настройка) · [Расширения](#расширения-для-браузеров) · [MCP](#ai-клиенты-и-mcp) · [Документация](#документация)
 
 ## Возможности
 
@@ -42,7 +42,8 @@ Podsync превращает видеоканалы, плейлисты, гот�
 
 ### 1. Создайте `config.toml`
 
-В новой папке сохраните минимальный конфиг. Перед запуском замените пароль:
+В новой папке сохраните этот конфиг как `config.toml` для нативной установки
+или как `config/config.toml` для Docker. Перед запуском замените пароль:
 
 ```toml
 [server]
@@ -68,7 +69,7 @@ dir = "./db"
 
 Выберите Docker или готовый бинарный файл.
 
-**Docker Compose** уже включает yt-dlp и ffmpeg. Сохраните рядом с `config.toml` файл `compose.yaml`:
+**Docker Compose** уже включает yt-dlp и ffmpeg. Сохраните `compose.yaml` в родительской папке каталога `config/`:
 
 ```yaml
 services:
@@ -77,8 +78,10 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    environment:
+      PODSYNC_CONFIG_PATH: /app/config/config.toml
     volumes:
-      - ./config.toml:/app/config.toml
+      - ./config:/app/config
       - ./data:/app/data
       - ./db:/app/db
 ```
@@ -88,6 +91,9 @@ mkdir -p data db
 docker compose pull
 docker compose up -d
 ```
+
+Подключайте каталог конфига, а не отдельный файл, чтобы Web Admin мог
+заменять конфиг целиком при сохранении настроек.
 
 **Готовый бинарный файл:** распакуйте [релиз](https://github.com/tatarinovms/podsync/releases/latest) для Linux (`x86_64` / `arm64`), macOS Apple Silicon (`arm64`) или Windows (`x86_64`). Установите yt-dlp и ffmpeg, затем запустите из папки с конфигом:
 
@@ -107,7 +113,7 @@ docker compose up -d
 
 Для повседневного управления используйте веб-панель. [config.toml.example](config.toml.example) описывает расширенные параметры и переменные окружения: расписания, очистку, нормализацию, шаблоны имён файлов, хранилище и DNS.
 
-[Руководство по Web Admin / REST API](docs/ru/web_admin.md) описывает маршруты загрузок, логин и пароль прокси, cookies, Activity и бэкапы. [Руководство по развёртыванию](docs/ru/deployment_guide_agents.md) содержит зависимости для нативного запуска, reverse proxy, обновление и команды бэкапа/восстановления через CLI.
+[Руководство по Web Admin / REST API](docs/ru/web_admin.md) описывает маршруты загрузок, логин и пароль прокси, cookies, Activity и бэкапы. [Руководство по развёртыванию](docs/ru/deployment_guide_agents.md) описывает systemd, Docker, обновление с проверкой контрольной суммы и команды бэкапа и восстановления через CLI.
 
 [Руководство по Telegram-боту](docs/ru/telegram.md) описывает настройку, привязку, команды и уведомления.
 
@@ -122,11 +128,12 @@ docker compose up -d
 
 Публичные `/health/live` и `/health/ready` проверяют доступность процесса и готовность БД. Подробнее — в [руководстве по мониторингу](docs/ru/monitoring_uptime_kuma.md).
 
-## Расширение Firefox
+## Расширения для браузеров
 
-[Скачайте подписанное расширение Podsync Share (`.xpi`)](https://github.com/tatarinovms/podsync/releases/download/v2.27.0/924c9395d5e947a39fac-1.0.5.xpi), откройте его в Firefox и подтвердите установку.
+- **Firefox:** [Скачайте подписанное расширение Podsync Share (`.xpi`)](https://github.com/tatarinovms/podsync/releases/download/v2.28.1/924c9395d5e947a39fac-1.0.7.xpi), откройте его в Firefox и подтвердите установку. См. [руководство](extensions/podsync-firefox/README.md).
+- **Chrome:** [Скачайте Podsync Share для Chrome (`.zip`)](extensions/podsync-chrome-1.0.7.zip?raw=true) и распакуйте архив. На странице `chrome://extensions` включите **Режим разработчика**, нажмите **Загрузить распакованное расширение** и выберите папку с `manifest.json`. См. [руководство](extensions/podsync-chrome/README.md).
 
-В **Connection settings** укажите API URL Podsync (например, `https://podcast.example.com/api/v1`) и данные администратора, затем подтвердите запрос Firefox на доступ к этому серверу. Загрузите список персональных лент, выберите одну и отправьте вкладку YouTube, VK Video или Rutube как аудио или видео. Окно останется открытым и покажет название ленты и ID поставленного в очередь эпизода. Подробнее — в [руководстве расширения](extensions/podsync-firefox/README.md).
+В **Connection settings** укажите URL API Podsync (например, `https://podcast.example.com/api/v1`) и данные администратора, затем разрешите доступ к этому серверу. Выберите персональную ленту и отправьте вкладку YouTube, VK Video или Rutube как аудио или видео. Окно покажет название ленты и ID поставленного в очередь эпизода.
 
 ## AI-клиенты и MCP
 
@@ -142,7 +149,7 @@ MCP также предоставляет ресурсы логов, стату�
 
 ## Разработка
 
-Установите Go версии из [go.mod](go.mod), yt-dlp и ffmpeg. В папке исходников выполните:
+Установите Go версии из [go.mod](go.mod), yt-dlp и ffmpeg. В папке исходников создайте [минимальный `config.toml`](#1-создайте-configtoml), затем выполните:
 
 ```bash
 make build
@@ -159,7 +166,7 @@ make build
 | Библиотека | [Персональные ленты](docs/ru/personal-feeds.md) · [Аудиокниги](docs/ru/audiobooks.md) |
 | Правила загрузки | [Фильтры эпизодов](docs/ru/filters.md) · [Расписание cron](docs/ru/cron.md) |
 | Ключи провайдеров | [YouTube](docs/ru/how_to_get_youtube_api_key.md) · [VK Video](docs/ru/how_to_get_vk_token.md) · [Vimeo](docs/ru/how_to_get_vimeo_token.md) |
-| Автоматизация | [MCP](docs/ru/mcp.md) · [Скилл агента](.agents/skills/podsync/SKILL.md) |
+| Автоматизация | [MCP](docs/ru/mcp.md) · [Telegram-бот](docs/ru/telegram.md) · [Скилл агента](.agents/skills/podsync/SKILL.md) |
 | Справочники | [Конфигурация](config.toml.example) · [Разработка](docs/dev/README.md) |
 
 ## Лицензия

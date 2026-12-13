@@ -15,22 +15,26 @@ http://<host>:<port>/api/v1
 ```
 
 ### 1.2 Authentication
-Endpoints are protected when `[server.admin]` is enabled in `config.toml`. Podsync supports two authentication mechanisms:
+The management API requires `[server.admin]` to be enabled in `config.toml`.
+Protected endpoints support two authentication mechanisms:
 1. **HTTP Basic Authentication**:
    Include standard `Authorization: Basic <base64>` header with credentials defined in `[server.admin]`.
 2. **Session Cookie**:
    Browser clients authenticate via `POST /api/v1/auth/login` and receive a session cookie (`podsync_session`).
 
 Unauthenticated requests to protected endpoints return `401 Unauthorized`.
+The auth status, login, and logout endpoints do not require a separate login.
+[Personal Feed quick-add](../personal-feeds.md) uses its own feed-scoped token
+instead of an admin session.
 
 ---
 
 ## 2. Response & Error Conventions
 
 ### 2.1 Success Responses
-All successful endpoints return `Content-Type: application/json` with appropriate HTTP status codes:
-- `200 OK`: Request succeeded, returning requested resource or state.
-- `201 Created`: New resource successfully created (e.g. feed added, file uploaded).
+Most successful management responses use JSON. `200 OK` returns a resource
+or state, `201 Created` signals creation, and `202 Accepted` can indicate
+queued work. Backup and log downloads return files rather than JSON.
 
 ### 2.2 Error Responses
 Errors return standard JSON objects with an `error` message and appropriate HTTP status codes (`400`, `401`, `404`, `405`, `500`):

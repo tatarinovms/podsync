@@ -12,7 +12,7 @@ Podsync turns video channels, playlists, existing podcast feeds, and local audio
 
 This fork extends [mxpv/podsync](https://github.com/mxpv/podsync) with personal feeds, audiobook import, a Web Admin console, and MCP integration.
 
-[Features](#features) · [Quick start](#quick-start) · [Configuration](#configuration) · [Firefox](#firefox-extension) · [MCP](#ai-clients-and-mcp) · [Documentation](#documentation)
+[Features](#features) · [Quick start](#quick-start) · [Configuration](#configuration) · [Browser extensions](#browser-extensions) · [MCP](#ai-clients-and-mcp) · [Documentation](#documentation)
 
 ## Features
 
@@ -42,7 +42,8 @@ Downloads depend on source access restrictions and the installed yt-dlp version.
 
 ### 1. Create `config.toml`
 
-In a new directory, save this minimal configuration. Replace the password before starting:
+In a new directory, save this as `config.toml` for a native install or
+`config/config.toml` for Docker. Replace the password before starting:
 
 ```toml
 [server]
@@ -68,7 +69,7 @@ The full [configuration reference](config.toml.example) includes optional TLS, b
 
 Choose Docker or a native binary.
 
-**Docker Compose** includes yt-dlp and ffmpeg. Save this as `compose.yaml` beside `config.toml`:
+**Docker Compose** includes yt-dlp and ffmpeg. Save this as `compose.yaml` in the parent directory of `config/`:
 
 ```yaml
 services:
@@ -77,8 +78,10 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    environment:
+      PODSYNC_CONFIG_PATH: /app/config/config.toml
     volumes:
-      - ./config.toml:/app/config.toml
+      - ./config:/app/config
       - ./data:/app/data
       - ./db:/app/db
 ```
@@ -88,6 +91,8 @@ mkdir -p data db
 docker compose pull
 docker compose up -d
 ```
+
+Mount the config directory, not the file, so Web Admin can save settings atomically.
 
 **Native binary:** extract a [release archive](https://github.com/tatarinovms/podsync/releases/latest) for Linux (`x86_64` / `arm64`), macOS Apple Silicon (`arm64`), or Windows (`x86_64`). Install yt-dlp and ffmpeg, then run from the directory containing your configuration:
 
@@ -107,7 +112,7 @@ Use **Subscribe** to copy the RSS URL into your podcast app. Before subscribing 
 
 Use Web Admin for everyday management. [config.toml.example](config.toml.example) documents advanced settings and environment overrides, including schedules, cleanup, normalization, filename templates, storage, and DNS.
 
-See [Web Admin / REST API](docs/web_admin.md) for download routing, proxy credentials, cookies, Activity, and backups. The [deployment guide](docs/deployment_guide_agents.md) covers native dependencies, reverse proxies, upgrades, and backup/restore CLI commands.
+See [Web Admin / REST API](docs/web_admin.md) for download routing, proxy credentials, cookies, Activity, and backups. The [deployment guide](docs/deployment_guide_agents.md) covers systemd, Docker, verified native upgrades, and backup/restore CLI commands.
 
 See the [Telegram bot guide](docs/telegram.md) for setup, pairing, commands, and notifications.
 
@@ -122,11 +127,12 @@ docker compose up -d
 
 Public `/health/live` and `/health/ready` endpoints report process liveness and database readiness. See [monitoring](docs/monitoring_uptime_kuma.md).
 
-## Firefox extension
+## Browser extensions
 
-[Download the signed Podsync Share extension (`.xpi`)](https://github.com/tatarinovms/podsync/releases/download/v2.27.0/924c9395d5e947a39fac-1.0.5.xpi), open it in Firefox, and approve installation.
+- **Firefox:** [Download the signed Podsync Share `.xpi`](https://github.com/tatarinovms/podsync/releases/download/v2.28.1/924c9395d5e947a39fac-1.0.7.xpi), open it in Firefox, and approve installation. See the [Firefox guide](extensions/podsync-firefox/README.md).
+- **Chrome:** [Download Podsync Share for Chrome (`.zip`)](extensions/podsync-chrome-1.0.7.zip?raw=true) and extract it. Open `chrome://extensions`, enable **Developer mode**, then use **Load unpacked** to select the extracted folder containing `manifest.json`. See the [Chrome guide](extensions/podsync-chrome/README.md).
 
-In **Connection settings**, enter your Podsync API URL (for example `https://podcast.example.com/api/v1`) and admin credentials, then approve Firefox's request for access to that server. Load your personal feeds, choose one, and send a YouTube, VK Video, or Rutube tab as audio or video. The popup stays open and confirms the feed and queued episode ID. See the [extension guide](extensions/podsync-firefox/README.md).
+In **Connection settings**, enter your Podsync API URL (for example `https://podcast.example.com/api/v1`) and admin credentials, then approve access to that server. Choose a Personal Feed and send a YouTube, VK Video, or Rutube tab as audio or video. The popup confirms the feed and queued episode ID.
 
 ## AI clients and MCP
 
@@ -142,7 +148,7 @@ MCP also exposes live resources for logs, sync status, and errors, plus `diagnos
 
 ## Development
 
-Install Go as specified by [go.mod](go.mod), yt-dlp, and ffmpeg. From a source checkout:
+Install Go as specified by [go.mod](go.mod), yt-dlp, and ffmpeg. In the source checkout, create the [minimal `config.toml`](#1-create-configtoml), then run:
 
 ```bash
 make build
@@ -159,7 +165,7 @@ See [developer documentation](docs/dev/README.md) for architecture, tests, UI gu
 | Library | [Personal feeds](docs/personal-feeds.md) · [Audiobooks](docs/audiobooks.md) |
 | Download rules | [Episode filters](docs/filters.md) · [Cron schedules](docs/cron.md) |
 | Provider credentials | [YouTube](docs/how_to_get_youtube_api_key.md) · [VK Video](docs/how_to_get_vk_token.md) · [Vimeo](docs/how_to_get_vimeo_token.md) |
-| Automation | [MCP](docs/mcp.md) · [Agent skill](.agents/skills/podsync/SKILL.md) |
+| Automation | [MCP](docs/mcp.md) · [Telegram bot](docs/telegram.md) · [Agent skill](.agents/skills/podsync/SKILL.md) |
 | Reference | [Configuration](config.toml.example) · [Developer guides](docs/dev/README.md) |
 
 ## License

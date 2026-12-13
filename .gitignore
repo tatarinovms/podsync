@@ -35,6 +35,7 @@ podsync.log
 
 /db/
 config.toml
+/config/
 /data/
 
 .gemini/

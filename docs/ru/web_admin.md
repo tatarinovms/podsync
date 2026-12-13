@@ -37,6 +37,9 @@ PODSYNC_ADMIN_USERNAME=admin
 PODSYNC_ADMIN_PASSWORD=your-secure-password
 ```
 
+Сохраните конфиг как `config/config.toml` в папке проекта Compose.
+Подключайте весь каталог конфига, чтобы Web Admin мог сохранять настройки.
+
 Пример для `docker-compose.yml`:
 
 ```yaml
@@ -48,11 +51,12 @@ services:
     ports:
       - "8080:8080"
     environment:
+      - PODSYNC_CONFIG_PATH=/app/config/config.toml
       - PODSYNC_ADMIN_ENABLED=true
       - PODSYNC_ADMIN_USERNAME=admin
       - PODSYNC_ADMIN_PASSWORD=your-secure-password
     volumes:
-      - ./config.toml:/app/config.toml
+      - ./config:/app/config
       - ./data:/app/data
       - ./db:/app/db
     healthcheck:
@@ -231,7 +235,10 @@ http://<хост-podsync>:<порт>/admin/
 ## Таблица эндпоинтов REST API
 
 Консоль работает на базе JSON REST API, который также можно использовать для автоматизации.
-Все эндпоинты `/api/v1/` требуют авторизации (Session Cookie или HTTP Basic Auth), кроме публичных методов аутентификации (`/api/v1/auth/status`, `/api/v1/auth/login`, `/api/v1/auth/logout`).
+Эндпоинты управления используют сессионную cookie или HTTP Basic Auth.
+Статус аутентификации, вход и выход доступны без отдельной авторизации.
+[Быстрое добавление в персональную ленту](personal-feeds.md) использует токен
+этой ленты. Примеры запросов и ответов — в [справочнике REST API](../dev/API_GUIDELINES.md).
 
 | Эндпоинт | Метод | Описание |
 |----------|-------|----------|
@@ -240,7 +247,7 @@ http://<хост-podsync>:<порт>/admin/
 | `/api/v1/auth/logout` | `POST` | Завершить сессию пользователя |
 | `/api/v1/auth/password` | `POST` | Изменить пароль администратора (требуется текущий пароль) |
 | `/api/v1/auth/security` | `GET`, `POST` | Получить или обновить параметры rate limiting защиты от подбора (попытки, окно, блокировка) |
-| `/api/v1/telegram` | `GET`, `POST` | Состояние бота; действия `pair`, `test` и `disconnect` через `POST` требуют входа администратора. |
+| `/api/v1/telegram` | `GET`, `PUT`, `POST` | Состояние и настройки бота, привязка, проверка, отключение и удаление токена. |
 | `/api/v1/system/errors` | `GET` | Список ошибок загрузки с очищенными диагностическими причинами и рекомендациями |
 | `/api/v1/system/recent` | `GET` | Список последних успешно скачанных выпусков |
 | `/api/v1/system/status` | `GET` | Общий срез состояния (расписание синхронизации, загрузки за 24ч, активные ошибки) |
@@ -281,6 +288,7 @@ http://<хост-podsync>:<порт>/admin/
 | `/api/v1/downloader/cookies` | `POST` | Сохранить или загрузить новый файл cookies.txt формата Netscape |
 | `/api/v1/downloader/cookies` | `DELETE` | Очистить и удалить установленный файл cookies.txt |
 | `/api/v1/downloader/test` | `POST` | Тестировать извлечение по URL с текущими настройками cookies и прокси |
+| `/api/v1/downloader/check` | `GET` | Сравнить установленную версию yt-dlp с последним релизом |
 | `/api/v1/network` | `GET` | Получить пользовательские DNS-серверы для API провайдеров и RSS-метаданных |
 | `/api/v1/network` | `POST` | Обновить пользовательские DNS-серверы (`dns_servers`) |
 

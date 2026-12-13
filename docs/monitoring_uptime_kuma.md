@@ -130,26 +130,16 @@ If Uptime Kuma is hosted on the same Docker host (or connects via Docker Socket 
 
 ### 5.1 Add Healthcheck to `docker-compose.yml`
 
-Inside the official Podsync container (based on Alpine Linux), `wget` is available by default. Add the `healthcheck` stanza to your `docker-compose.yml`:
+The [Compose example](../docker-compose.yml) already checks `/health/ready`.
+For a custom Compose file, add the same `healthcheck` to the Podsync service:
 
 ```yaml
-services:
-  podsync:
-    container_name: podsync
-    image: ghcr.io/tatarinovms/podsync:latest
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - ./data:/app/data/
-      - ./db:/app/db/
-      - ./config.toml:/app/config.toml
-    healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/health/ready || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+healthcheck:
+  test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/health/ready || exit 1"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 10s
 ```
 
 After updating, apply with:
@@ -175,56 +165,7 @@ docker ps --filter "name=podsync" --format "{{.Names}}: {{.Status}}"
 
 ---
 
-## 6. One-Click Import Preset (Uptime Kuma JSON)
-
-You can copy this JSON preset and import it directly into Uptime Kuma via **Settings → Backup → Import**:
-
-```json
-{
-  "version": "1.23.0",
-  "notificationList": [],
-  "monitorList": [
-    {
-      "name": "Podsync - Core Service & DB Readiness",
-      "type": "http",
-      "url": "https://podsync.example.com/health/ready",
-      "interval": 60,
-      "retryInterval": 30,
-      "maxretries": 2,
-      "accepted_statuscodes_json": "[\"200-299\"]"
-    },
-    {
-      "name": "Podsync - Download Errors & Cookies Alert",
-      "type": "json-query",
-      "url": "https://podsync.example.com/api/v1/system/status",
-      "interval": 180,
-      "retryInterval": 60,
-      "maxretries": 1,
-      "authMethod": "basic",
-      "basic_auth_user": "admin",
-      "basic_auth_pass": "CHANGE_ME_TO_ADMIN_PASSWORD",
-      "jsonPath": "$.failed_episodes",
-      "expectedValue": "0"
-    },
-    {
-      "name": "Podsync - RSS Feed Delivery",
-      "type": "keyword",
-      "url": "https://podsync.example.com/YOUR_FEED_ID.xml",
-      "interval": 300,
-      "retryInterval": 60,
-      "maxretries": 2,
-      "keyword": "</rss>"
-    }
-  ]
-}
-```
-
-> [!NOTE]
-> Replace `podsync.example.com`, `CHANGE_ME_TO_ADMIN_PASSWORD`, and `YOUR_FEED_ID` with your actual instance values after importing.
-
----
-
-## 7. Recommended Alert Notifications
+## 6. Recommended Alert Notifications
 
 In Uptime Kuma (**Settings → Notifications**), configure one of the following channels:
 

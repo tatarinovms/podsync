@@ -18,6 +18,7 @@ tests/
 
 # Local configuration, credentials, databases, and downloaded media
 /config.toml
+/config/
 /cookies.txt
 /data/
 /db/

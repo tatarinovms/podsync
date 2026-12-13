@@ -6,13 +6,20 @@ This document outlines the directory structure of **Podsync**, mapping each pack
 
 ---
 
+Go versions and libraries are defined in [`go.mod`](../../go.mod). Native runs
+need `yt-dlp` and `ffmpeg`; see the [deployment guide](../deployment_guide_agents.md).
+The downloader uses Deno for supported YouTube challenges when available; the
+[Dockerfile](../../Dockerfile) bundles it with yt-dlp and ffmpeg.
+
 ## 1. Directory Tree Overview
 
 ```
 .
 ├── cmd/podsync/              # CLI entry point, config, backup CLI, restart, queue, and Feed Manager
 ├── extensions/
-│   └── podsync-firefox/      # Firefox WebExtension source and installation guide
+│   ├── podsync-firefox/      # Firefox manifest and shared extension popup sources
+│   ├── podsync-chrome/       # Chrome package builder and guide
+│   └── podsync-chrome-*.zip  # Ready-to-unpack Chrome distribution
 ├── html/                     # Mirrored Web UI static assets (admin.css, admin.js, index.html, theme.js)
 ├── pkg/
 │   ├── builder/              # Platform builders (YouTube, VK, Rutube, Audiobooks, etc.)
@@ -102,7 +109,7 @@ This document outlines the directory structure of **Podsync**, mapping each pack
 - **`diagnostics.go`**: Builds the `diagnose_download_errors` prompt with a bounded 24-hour snapshot and separate context for unknown failure times.
 - **`server.go`**: Implements the MCP protocol server exposing 34 tools, six resources (`podsync://feeds`, `podsync://system`, `podsync://tokens`, `podsync://logs`, `podsync://status`, `podsync://errors`), and three prompt handlers.
 - **`proxy.go`**: `HTTPClientManager` that relays stdio JSON-RPC to a running instance's `POST /mcp` endpoint and provides a REST client for `web.AdminManager`.
-- **`sse.go`**: SSE transport implementation for MCP clients.
+- **`http.go`**: HTTP JSON-RPC and SSE transports for MCP clients.
 
 ### 2.10 `pkg/selfupdate/` (Native Release Updates)
 - **`selfupdate.go`**: Fetches the latest GitHub Release, verifies the platform archive against `checksums.txt`, and atomically replaces a native Podsync executable.
@@ -128,8 +135,12 @@ This document outlines the directory structure of **Podsync**, mapping each pack
 - **`updater.go`**: Manages the feed synchronization lifecycle: queries builders, checks episode statuses, downloads new media, runs hooks, cleans old files, and generates RSS XML.
 - **`matcher.go`**: Regex and filter matching logic for episodes (title, description, duration, age).
 
-### 2.14 `extensions/podsync-firefox/` (Browser Integration)
-- **`manifest.json`**: Manifest V3 declaration, Firefox compatibility, `activeTab`/`storage` permissions, optional host permissions for the configured Podsync origin, icon, and Mozilla data-collection disclosure.
+### 2.14 `extensions/` (Browser Integration)
+
+**`extensions/podsync-chrome/`** assembles the shared popup into a Chrome Manifest V3 package in `dist/`. The source of the shared popup, transparent icons, and Firefox package is **`extensions/podsync-firefox/`**.
+
+- **`manifest.json`**: Manifest V3 declaration, Firefox compatibility, `activeTab`/`storage` permissions, optional host permissions for the configured Podsync host, icon, and Mozilla data-collection disclosure.
+- **`icons/`**: Shared transparent toolbar and extension icons based on `AppAssets_icon`.
 - **`lib.js`**: Shared URL normalisation, provider detection, UTF-8 Basic Auth, API request, and audio/video payload helpers used by the popup.
 - **`popup.html`, `popup.css`, `popup.js`**: Popup settings, submission flow, and queued-episode confirmation for supported YouTube, VK Video (`vkvideo.ru`, `vk.com`, `vk.ru`), and Rutube pages.
 - **`tests/popup_test.js`**: Dependency-free Node.js suite for URL validation, non-ASCII credentials, API errors, format selection, manifest permissions, and popup behaviour with a mocked browser.

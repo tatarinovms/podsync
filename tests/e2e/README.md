@@ -18,9 +18,9 @@ pagination, settings, subscriptions, polling, both themes, layouts from 280 to
 combobox keyboard selection and cancellation, disabled controls, dynamic options,
 required validation and form reset. It does not need a running Podsync instance
 or credentials.
-The UI's CDN scripts, styles, and icon fonts are served from pinned npm packages
-by request interception. Once npm dependencies and Chromium are installed, the
-test does not need internet access.
+The UI's scripts, styles, and fonts are bundled in the repository. The test
+blocks external HTTP(S) requests and fails if the UI attempts one. Once npm
+dependencies and Chromium are installed, it does not need internet access.
 
 Screenshots are written to a temporary `podsync-ui-*` directory whose path is
 printed by the test. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing

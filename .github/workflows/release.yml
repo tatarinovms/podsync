@@ -13,6 +13,7 @@ env:
 jobs:
   publish:
     name: Publish
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -25,6 +26,17 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Verify release inputs
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          shopt -s nullglob
+          files=(extensions/*.xpi)
+          [[ ${#files[@]} -eq 1 ]]
+          unzip -tq "${files[0]}"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -50,9 +62,34 @@ jobs:
 
       - name: Make release
         uses: goreleaser/goreleaser-action@v7
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           version: latest
           args: release --clean
+
+      - name: Publish complete release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          release=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
+            jq -ce --arg tag "$RELEASE_TAG" '
+              [.[][] | select(.tag_name == $tag and .draft)] |
+              if length == 1 then .[0] else error("expected one matching draft") end')
+          assets=$(jq -r '.assets[] | select(.state == "uploaded") | .name' <<< "$release")
+          version=${RELEASE_TAG#v}
+          xpi=(extensions/*.xpi)
+          for name in checksums.txt \
+            "Podsync_${version}_Linux_x86_64.tar.gz" "Podsync_${version}_Linux_arm64.tar.gz" \
+            "Podsync_${version}_Darwin_arm64.tar.gz" "Podsync_${version}_Windows_x86_64.zip" \
+            "${xpi[0]##*/}"; do
+            if ! grep -Fxq "$name" <<< "$assets"; then
+              echo "Missing release asset: $name" >&2
+              exit 1
+            fi
+          done
+          release_id=$(jq -r '.id' <<< "$release")
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+            -F draft=false -f make_latest=true --jq '.html_url'

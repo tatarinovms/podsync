@@ -909,7 +909,10 @@ func TestAudiobookUploadTooLarge(t *testing.T) {
 
 func TestAdminAssets(t *testing.T) {
 	srv := New(Config{Admin: AdminConfig{Enabled: true, Username: "admin", Password: "password"}}, &mockFileSystem{}, nil)
-	for _, path := range []string{"/admin/", "/admin/admin.css", "/admin/theme.js", "/admin/admin.js", "/admin/qrcode.min.js", "/admin/favicon.ico"} {
+	for _, path := range []string{
+		"/admin/", "/admin/admin.css", "/admin/theme.js", "/admin/admin.js", "/admin/qrcode.min.js",
+		"/admin/favicon.ico?v=2", "/admin/favicon-16x16.png", "/admin/favicon-32x32.png", "/admin/apple-touch-icon.png",
+	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.SetBasicAuth("admin", "password")
 		rec := httptest.NewRecorder()

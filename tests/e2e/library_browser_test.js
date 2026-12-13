@@ -20,6 +20,7 @@ const server = http.createServer((req, res) => {
         '.woff': 'font/woff',
         '.svg': 'image/svg+xml',
         '.ico': 'image/x-icon',
+        '.png': 'image/png',
     };
     res.setHeader('Content-Type', contentTypes[ext] || 'application/octet-stream');
     res.end(fs.readFileSync(filePath));
@@ -31,17 +32,11 @@ const browser = await chromium.launch({headless:true, ...(process.env.PLAYWRIGHT
 let page;
 try {
 page=await browser.newPage({viewport:{width:1440,height:1050}});
-// Serve the UI's pinned CDN dependencies locally, including icon fonts.
-const cdnFiles = Object.fromEntries([
- ['bootstrap@5.3.3', 'dist/css/bootstrap.min.css'],
- ['bootstrap@5.3.3', 'dist/js/bootstrap.bundle.min.js'],
- ['bootstrap-icons@1.11.3', 'font/bootstrap-icons.css'],
- ['bootstrap-icons@1.11.3', 'font/fonts/bootstrap-icons.woff2'],
- ['bootstrap-icons@1.11.3', 'font/fonts/bootstrap-icons.woff'],
-].map(([pkg, file]) => ['/npm/'+pkg+'/'+file, require.resolve(pkg.split('@')[0]+'/'+file)]));
-await page.route('https://cdn.jsdelivr.net/**', route => {
- const file = cdnFiles[new URL(route.request().url()).pathname];
- return file ? route.fulfill({path:file}) : route.abort();
+// Bundled admin assets and mocked API calls must not need the public internet.
+const externalRequests = [];
+await page.route(url => ['http:', 'https:'].includes(url.protocol) && url.origin !== origin, route => {
+ externalRequests.push(route.request().url());
+ return route.abort();
 });
 async function screenshot(name, fullPage = true) {
  await page.waitForTimeout(350);
@@ -54,11 +49,12 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const feeds=['The Curious Mind','История без границ','Design Notes','Наука в деталях','Slow Conversations','Глава за главой'].map((title,i)=>({id:'podcast-'+i,title,author:['Alex Morgan','Лекторий','Studio North','Научный клуб','Sunday Radio','Аудиокнига'][i],provider:i===5?'audiobook':i%2?'rutube':'youtube',url:i===5?'audiobook://book':'https://youtube.com/@test',feed_url:'http://localhost:8080/podcast-'+i+'.xml',apple_url:'podcast://test',pocketcasts_url:'https://pocketcasts.com/follow/http://localhost:8080/podcast-'+i+'.xml',overcast_url:'overcast://test',cover_art:origin+'/test-cover-'+i+'.svg',downloaded_count:12+i*3,episode_count:100,total_size:(i+1)*234567890,updating:i===2,error_count:i===3?2:0,last_update:'2026-10-20T10:00:00Z',config:{format:'audio',quality:'high',cron_schedule:'@every 12h',custom:{title,author:'Author'},clean:{keep_last:50}}}));
 const episodes=Array.from({length:103},(_,i)=>({id:'episode-'+i,title:'Episode '+(i+1)+' — A closer look at the world',status:i===2?'error':'downloaded',duration:2000,size:12345678,media_url:'/audio/test.mp3',pub_date:'2026-10-20T10:00:00Z',error:i===2?'Source unavailable':undefined}));
 const requests=[];
+let authenticated = false;
 await page.route('**/test-cover-*.svg',r=>{const n=Number(r.request().url().match(/cover-(\d+)/)[1]);const colors=['#cba6f7','#89b4fa','#fab387','#a6e3a1','#f2cdcd','#b4befe'];return r.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="${colors[n]}"/><circle cx="110" cy="45" r="65" fill="#1e1e2e" opacity=".18"/><path d="M0 160L160 0V160Z" fill="#1e1e2e" opacity=".25"/><text x="18" y="125" font-size="64" font-family="sans-serif" fill="#1e1e2e">${['C','И','D','Н','S','Г'][n]}</text></svg>`})});
 await page.route('**/api/v1/**',async route=>{
  const u=new URL(route.request().url());const path=u.pathname;requests.push(path);
  let data={};
- if(path.endsWith('/auth/status')) data={enabled:true,authenticated:true,username:'Admin'};
+ if(path.endsWith('/auth/status')) data={enabled:true,authenticated,username:'Admin'};
  else if(path==='/api/v1/feeds') data=feeds;
  else if(path==='/api/v1/personal-feeds') data=[];
  else if(path==='/api/v1/feeds/status') data=feeds.map(f=>({id:f.id,status:f.updating?'running':'idle'}));
@@ -79,8 +75,18 @@ await page.route('**/api/v1/**',async route=>{
  await route.fulfill({json:data});
 });
 await page.addInitScript(()=>localStorage.setItem('podsync-theme','mocha'));
+async function assertBrandIcon(selector) {
+ const icon = page.locator(selector);
+ await icon.waitFor({state:'visible'});
+ assert.equal(await icon.evaluate(async img => { await img.decode(); return img.naturalWidth; }), 180);
+}
 await page.goto(origin);
+await assertBrandIcon('#login-view img');
+authenticated = true;
+requests.length = 0;
+await page.reload();
 await page.waitForSelector('.feed-card');
+await assertBrandIcon('.navbar-brand img');
 await page.addStyleTag({content:'*{transition:none!important;animation:none!important;scroll-behavior:auto!important}'});
 
 await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
@@ -411,6 +417,7 @@ await page.goto(origin + '/#personal/personal-linked?episode=linked-episode');
 await page.waitForFunction(() => document.activeElement?.dataset.personalEpisodeId === 'linked-episode');
 assert.equal(await page.locator('[data-personal-episode-id="linked-episode"]').isVisible(), true);
 assert.deepEqual(errors,[]);
+assert.deepEqual(externalRequests, [], 'Web Admin must not fetch external assets');
 console.log('Browser checks passed: navigation, filters, pagination, settings save, subscriptions, lazy requests, log polling, add form, audiobook protection, both themes, axe accessibility, combobox keyboard and form behavior, 280-951px layouts, 300-feed library, DOM reuse, scroll restoration.');
 console.log('Screenshots: '+screenshots);
 } catch (err) {

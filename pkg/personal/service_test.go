@@ -55,6 +55,37 @@ func readFile(t *testing.T, files fs.Storage, path string) string {
 	require.NoError(t, err)
 	return string(data)
 }
+func TestAddURLOnceRequeuesWithoutDuplicatingEpisode(t *testing.T) {
+	s, _, _ := testService(t, nil)
+	ctx := context.Background()
+	queueErr := errors.New("queue unavailable")
+	s.enqueue = func(context.Context, string) error { return queueErr }
+	source := "https://example.org/a.mp3"
+	_, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$first")
+	require.ErrorIs(t, err, queueErr)
+	before, err := s.Get("personal")
+	require.NoError(t, err)
+	require.Len(t, before.Episodes, 1)
+
+	var queued []string
+	s.enqueue = func(_ context.Context, feedID string) error {
+		queued = append(queued, feedID)
+		return nil
+	}
+	replay, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$first")
+	require.NoError(t, err)
+	require.Equal(t, before.Episodes[0].ID, replay.ID)
+
+	newEpisode, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$second")
+	require.NoError(t, err)
+	require.NotEqual(t, replay.ID, newEpisode.ID)
+	after, err := s.Get("personal")
+	require.NoError(t, err)
+	require.Len(t, after.Episodes, 2)
+	require.EqualValues(t, 2, after.Feed.EpisodeCount)
+	require.Equal(t, []string{"personal", "personal"}, queued)
+}
+
 func TestDefaultFeedOnlyOnce(t *testing.T) {
 	ctx := context.Background()
 	s, database, files := testService(t, nil)

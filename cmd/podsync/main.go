@@ -14,6 +14,7 @@ import (
 	"github.com/jessevdk/go-flags"
 	"github.com/mxpv/podsync/pkg/feed"
 	"github.com/mxpv/podsync/pkg/jobqueue"
+	"github.com/mxpv/podsync/pkg/matrix"
 	"github.com/mxpv/podsync/pkg/model"
 	"github.com/mxpv/podsync/pkg/personal"
 	"github.com/mxpv/podsync/pkg/selfupdate"
@@ -580,6 +581,10 @@ func main() {
 		return
 	}
 	group.Go(func() error { return telegramController.Run(ctx) })
+	if cfg.Matrix.Enabled {
+		bot := matrix.New(cfg.Matrix, os.Getenv("PODSYNC_MATRIX_ACCESS_TOKEN"), filepath.Join(cfg.Database.Dir, "matrix-state.json"), personalFeeds)
+		group.Go(func() error { bot.Run(ctx); return nil })
+	}
 
 	group.Go(func() error {
 		log.Infof("running listener at %s", srv.Addr)

@@ -16,7 +16,7 @@ and [README_RU.md](README_RU.md); configuration defaults and examples live in
 | Persistent jobs, metadata, local/S3 storage, zero-copy audiobook mounts | `pkg/jobqueue/`, `pkg/db/`, `pkg/fs/` |
 | Mirrored feed updates, episode filtering, downloader, RSS generation | `services/update/`, `pkg/ytdl/`, `pkg/feed/` |
 | Personal Feed membership, ingestion, shared media references | `pkg/personal/` |
-| Backups, self-update, Telegram, MCP | `pkg/backup/`, `pkg/selfupdate/`, `pkg/telegram/`, `pkg/mcp/` |
+| Backups, self-update, Telegram, Matrix, MCP | `pkg/backup/`, `pkg/selfupdate/`, `pkg/telegram/`, `pkg/matrix/`, `pkg/mcp/` |
 | REST, sessions, rate limits, Web Admin | `services/web/`; embedded UI in `services/web/ui/`, mirrored in `html/` |
 | Browser extensions | Shared popup, transparent PNGs and Firefox manifest in `extensions/podsync-firefox/`; Chrome builder in `extensions/podsync-chrome/` |
 
@@ -57,6 +57,9 @@ and [UI design rules](docs/dev/DESIGN.md) instead of duplicating their inventori
   write failure, per-link drafts, and short persisted retry callback keys.
   `PODSYNC_TELEGRAM_BOT_TOKEN` takes precedence; do not expose the token in API
   responses. Telegram pairing and configuration are web-only, not MCP tools.
+- Matrix intake only accepts plain-text links from the configured owner in the
+  configured room. Keep its access token environment-only and skip room history
+  during initial sync. Configuration is startup-only, not a Web Admin or MCP tool.
 
 ## Web Admin and extensions
 

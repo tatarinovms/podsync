@@ -34,6 +34,7 @@ The downloader uses Deno for supported YouTube challenges when available; the
 │   ├── network/              # Shared HTTP client and custom DNS resolver
 │   ├── personal/             # Personal curated feeds service (storage, reference counting, media links)
 │   ├── selfupdate/           # Verified native binary updates from GitHub Releases
+│   ├── matrix/               # Optional single-owner Personal Feed link intake
 │   ├── telegram/             # Optional single-owner bot, polling controller, and delivery state
 │   └── ytdl/                 # Wrapper around yt-dlp / youtube-dl CLI
 ├── services/

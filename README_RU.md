@@ -135,7 +135,7 @@ Podsync поддерживает HTTP JSON-RPC на `/mcp`, SSE на `/mcp/sse` 
 | Библиотека | [Персональные ленты](docs/ru/personal-feeds.md) · [Аудиокниги](docs/ru/audiobooks.md) |
 | Правила загрузки | [Фильтры выпусков](docs/ru/filters.md) · [Расписание cron](docs/ru/cron.md) |
 | Ключи API | [YouTube](docs/ru/how_to_get_youtube_api_key.md) · [VK Video](docs/ru/how_to_get_vk_token.md) · [Vimeo](docs/ru/how_to_get_vimeo_token.md) |
-| Автоматизация | [MCP](docs/ru/mcp.md) · [Telegram-бот](docs/ru/telegram.md) |
+| Автоматизация | [MCP](docs/ru/mcp.md) · [Telegram-бот](docs/ru/telegram.md) · [Добавление ссылок из Matrix](docs/ru/matrix.md) |
 
 ## Разработка
 

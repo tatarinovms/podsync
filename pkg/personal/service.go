@@ -3,6 +3,7 @@ package personal
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -367,6 +368,20 @@ func detectFormat(sourceURL, sourcePath, requestedFormat string) model.Format {
 
 func (s *Service) AddURL(ctx context.Context, id, source, title, format string, quality string, maxHeight int) (*model.Episode, error) {
 	source = strings.TrimSpace(source)
+	return s.addURL(ctx, id, source, title, format, quality, maxHeight, "")
+}
+
+// AddURLOnce reuses the episode if the same external submission is replayed.
+// A different submission of the same URL is still a new episode.
+func (s *Service) AddURLOnce(ctx context.Context, id, source, format, submissionID string) (*model.Episode, error) {
+	if submissionID == "" {
+		return nil, invalid("submission ID is required")
+	}
+	hash := sha256.Sum256([]byte(submissionID))
+	return s.addURL(ctx, id, strings.TrimSpace(source), "", format, "high", 0, hex.EncodeToString(hash[:16]))
+}
+
+func (s *Service) addURL(ctx context.Context, id, source, title, format, quality string, maxHeight int, memberID string) (*model.Episode, error) {
 	if err := validateURL(source); err != nil {
 		return nil, err
 	}
@@ -381,7 +396,7 @@ func (s *Service) AddURL(ctx context.Context, id, source, title, format string, 
 		maxHeight = 0
 	}
 
-	return s.addLocked(ctx, id, &Media{
+	return s.addWithMemberLocked(ctx, id, memberID, &Media{
 		SourceURL: source,
 		Title:     strings.TrimSpace(title),
 		Format:    detectFormat(source, "", format),
@@ -390,13 +405,20 @@ func (s *Service) AddURL(ctx context.Context, id, source, title, format string, 
 	})
 }
 func (s *Service) addLocked(ctx context.Context, id string, media *Media) (*model.Episode, error) {
+	return s.addWithMemberLocked(ctx, id, "", media)
+}
+
+func (s *Service) addWithMemberLocked(ctx context.Context, id, memberID string, media *Media) (*model.Episode, error) {
 	mediaID, err := newID()
 	if err != nil {
 		return nil, err
 	}
-	memberID, err := newID()
-	if err != nil {
-		return nil, err
+	replayable := memberID != ""
+	if !replayable {
+		memberID, err = newID()
+		if err != nil {
+			return nil, err
+		}
 	}
 	if media.ID == "" {
 		media.ID = mediaID
@@ -412,6 +434,15 @@ func (s *Service) addLocked(ctx context.Context, id string, media *Media) (*mode
 		var f Feed
 		if err := tx.Get("feed/"+id, &f); err != nil {
 			return err
+		}
+		if replayable {
+			var existing Membership
+			if err := tx.Get(memberKey(id, memberID), &existing); err == nil {
+				member = existing
+				return tx.Get("media/"+existing.MediaID, media)
+			} else if !errors.Is(err, model.ErrNotFound) {
+				return err
+			}
 		}
 		media.References = 1
 		media.Status = model.EpisodeNew

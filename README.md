@@ -135,7 +135,7 @@ See the [MCP guide](docs/mcp.md) for client examples and diagnostics. The [Podsy
 | Build a library | [Personal Feeds](docs/personal-feeds.md) · [Audiobooks](docs/audiobooks.md) |
 | Control downloads | [Episode filters](docs/filters.md) · [Cron schedules](docs/cron.md) |
 | Get API credentials | [YouTube](docs/how_to_get_youtube_api_key.md) · [VK Video](docs/how_to_get_vk_token.md) · [Vimeo](docs/how_to_get_vimeo_token.md) |
-| Automate | [MCP](docs/mcp.md) · [Telegram bot](docs/telegram.md) |
+| Automate | [MCP](docs/mcp.md) · [Telegram bot](docs/telegram.md) · [Matrix link intake](docs/matrix.md) |
 
 ## Development
 

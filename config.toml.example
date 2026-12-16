@@ -65,6 +65,17 @@ enabled = false
 # allowed_user_id = 0 # Telegram user ID; 0 allows any user with a pairing code.
 # proxy = "" # Optional HTTP/HTTPS/SOCKS5 proxy for api.telegram.org.
 
+# Optional Matrix bot for adding links to a Personal Feed. Restart to apply.
+# Join a private unencrypted room with a dedicated account and set its access
+# token in the Podsync process environment as PODSYNC_MATRIX_ACCESS_TOKEN.
+[matrix]
+enabled = false
+# homeserver = "https://matrix.example.org"
+# room_id = "!room:example.org"
+# owner_id = "@you:example.org"
+# feed_id = "personal"
+# format = "audio" # audio or video
+
 # Configure where to store the episode data
 [storage]
   # Could be "local" (default) for the local file system, or "s3" for a S3-compatible storage provider (e.g. AWS S3)

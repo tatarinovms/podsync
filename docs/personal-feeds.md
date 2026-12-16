@@ -59,6 +59,10 @@ Clicking **Subscribe** opens the unified subscription modal:
 
 ---
 
+### Add links from Matrix
+
+The optional [Matrix integration](./matrix.md) queues links sent by one owner in a private, unencrypted room into the configured Personal Feed.
+
 ### Browser extension: Podsync Share
 
 #### Firefox

@@ -19,6 +19,7 @@ import (
 	"github.com/mxpv/podsync/pkg/db"
 	"github.com/mxpv/podsync/pkg/feed"
 	"github.com/mxpv/podsync/pkg/fs"
+	"github.com/mxpv/podsync/pkg/matrix"
 	"github.com/mxpv/podsync/pkg/model"
 	"github.com/mxpv/podsync/pkg/network"
 	"github.com/mxpv/podsync/pkg/telegram"
@@ -55,6 +56,7 @@ type Config struct {
 	Network NetworkConfig `toml:"network"`
 	// Optional single-owner Telegram bot.
 	Telegram telegram.Config `toml:"telegram"`
+	Matrix   matrix.Config   `toml:"matrix"`
 }
 
 type NetworkConfig struct {
@@ -141,6 +143,9 @@ func LoadConfigWithOptions(path string, adminOverride *bool) (*Config, error) {
 
 func (c *Config) validate() error {
 	var result *multierror.Error
+	if err := c.Matrix.Validate(os.Getenv("PODSYNC_MATRIX_ACCESS_TOKEN")); err != nil {
+		result = multierror.Append(result, err)
+	}
 	if c.Telegram.Enabled && !c.Server.Admin.Enabled {
 		result = multierror.Append(result, errors.New("Telegram bot requires Web Admin to be enabled for owner pairing"))
 	}

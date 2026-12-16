@@ -13,6 +13,37 @@ import (
 	"github.com/mxpv/podsync/pkg/model"
 )
 
+func TestLoadMatrixConfig(t *testing.T) {
+	path := setup(t, `
+[storage.local]
+data_dir = "data"
+
+[server.admin]
+enabled = true
+username = "admin"
+password = "test"
+
+[matrix]
+enabled = true
+homeserver = "https://matrix.example"
+room_id = "!room:example"
+owner_id = "@owner:example"
+feed_id = "personal"
+format = "video"
+`)
+	defer os.Remove(path)
+
+	t.Setenv("PODSYNC_MATRIX_ACCESS_TOKEN", "")
+	_, err := LoadConfig(path)
+	require.ErrorContains(t, err, "PODSYNC_MATRIX_ACCESS_TOKEN")
+	t.Setenv("PODSYNC_MATRIX_ACCESS_TOKEN", "test-token")
+	cfg, err := LoadConfig(path)
+	require.NoError(t, err)
+	require.True(t, cfg.Matrix.Enabled)
+	require.Equal(t, "personal", cfg.Matrix.FeedID)
+	require.Equal(t, "video", cfg.Matrix.Format)
+}
+
 func TestLoadConfig(t *testing.T) {
 	const file = `
 [tokens]

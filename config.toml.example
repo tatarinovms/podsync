@@ -75,6 +75,8 @@ enabled = false
 # owner_id = "@you:example.org"
 # feed_id = "personal"
 # format = "audio" # audio or video
+# audio_quality = "high" # high or low (audio only)
+# max_height = 0 # preferred video cap: 0 (no preference), 480, 720, 1080, 1440, or 2160
 # access_token = "" # Stored by Web Admin unless supplied by the environment.
 
 # Configure where to store the episode data

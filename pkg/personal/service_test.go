@@ -61,7 +61,7 @@ func TestAddURLOnceRequeuesWithoutDuplicatingEpisode(t *testing.T) {
 	queueErr := errors.New("queue unavailable")
 	s.enqueue = func(context.Context, string) error { return queueErr }
 	source := "https://example.org/a.mp3"
-	_, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$first")
+	_, err := s.AddURLOnce(ctx, "personal", source, "audio", "low", 0, "matrix:$first")
 	require.ErrorIs(t, err, queueErr)
 	before, err := s.Get("personal")
 	require.NoError(t, err)
@@ -72,17 +72,27 @@ func TestAddURLOnceRequeuesWithoutDuplicatingEpisode(t *testing.T) {
 		queued = append(queued, feedID)
 		return nil
 	}
-	replay, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$first")
+	replay, err := s.AddURLOnce(ctx, "personal", source, "audio", "high", 0, "matrix:$first")
 	require.NoError(t, err)
 	require.Equal(t, before.Episodes[0].ID, replay.ID)
 
-	newEpisode, err := s.AddURLOnce(ctx, "personal", source, "audio", "matrix:$second")
+	newEpisode, err := s.AddURLOnce(ctx, "personal", source, "video", "high", 720, "matrix:$second")
 	require.NoError(t, err)
 	require.NotEqual(t, replay.ID, newEpisode.ID)
 	after, err := s.Get("personal")
 	require.NoError(t, err)
 	require.Len(t, after.Episodes, 2)
 	require.EqualValues(t, 2, after.Feed.EpisodeCount)
+	var audio, video Media
+	require.NoError(t, s.store.PersonalView(func(tx db.PersonalTx) error {
+		if err := tx.Get("media/"+replay.MediaID, &audio); err != nil {
+			return err
+		}
+		return tx.Get("media/"+newEpisode.MediaID, &video)
+	}))
+	require.Equal(t, model.QualityLow, audio.Quality)
+	require.Equal(t, model.QualityHigh, video.Quality)
+	require.Equal(t, 720, video.MaxHeight)
 	require.Equal(t, []string{"personal", "personal"}, queued)
 }
 

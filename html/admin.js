@@ -844,6 +844,12 @@
             error.classList.toggle('d-none', !message);
         }
 
+        function toggleMatrixQuality() {
+            const video = matrixField('format').value === 'video';
+            matrixField('audio-options').classList.toggle('d-none', video);
+            matrixField('video-options').classList.toggle('d-none', !video);
+        }
+
         function renderMatrix(data) {
             matrixSettings = data;
             const fromEnv = data.token_source === 'env';
@@ -857,8 +863,13 @@
             matrixField('owner').value = data.owner_id || '';
             matrixField('feed').value = data.feed_id || '';
             matrixField('format').value = data.format || 'audio';
+            matrixField('audio-quality').value = data.audio_quality || 'high';
+            matrixField('max-height').value = String(data.max_height ?? 0);
+            toggleMatrixQuality();
             matrixField('token').value = '';
             matrixField('token').disabled = fromEnv;
+            matrixField('password-login').classList.toggle('d-none', fromEnv);
+            matrixField('login-password').value = '';
             matrixField('token-hint').textContent = fromEnv
                 ? 'Supplied by PODSYNC_MATRIX_ACCESS_TOKEN. Change the environment and restart Podsync to replace it.'
                 : data.token_source === 'config' ? 'Saved. Leave blank to keep it.' : 'Use the token from the dedicated bot account.';
@@ -900,18 +911,22 @@
             }
         }
 
-        async function updateMatrix(payload) {
+        async function updateMatrix(payload, method = 'PUT') {
             if (matrixBusy || !matrixSettings) return;
             matrixBusy = true;
             matrixField('fields').disabled = true;
             showMatrixError();
             try {
                 renderMatrix(await matrixRequest('/api/v1/matrix', {
-                    method: 'PUT',
+                    method,
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify(payload),
                 }));
-                showToast('Matrix settings saved');
+                if (method === 'POST') {
+                    matrixField('password-login').open = false;
+                    matrixField('login-user').value = '';
+                }
+                showToast(method === 'POST' ? 'Matrix session saved' : 'Matrix settings saved');
             } catch (err) {
                 showMatrixError(err.message);
             } finally {
@@ -921,21 +936,52 @@
             }
         }
 
-        function saveMatrix(event) {
-            event.preventDefault();
+        function matrixPayload() {
             const payload = {
                 enabled: matrixField('enabled').checked,
                 room_id: matrixField('room').value.trim(),
                 owner_id: matrixField('owner').value.trim(),
                 feed_id: matrixField('feed').value,
                 format: matrixField('format').value,
+                audio_quality: matrixField('audio-quality').value,
+                max_height: Number(matrixField('max-height').value),
             };
             if (matrixSettings?.token_source !== 'env') {
                 payload.homeserver = matrixField('homeserver').value.trim();
+            }
+            return payload;
+        }
+
+        function saveMatrix(event) {
+            event.preventDefault();
+            const payload = matrixPayload();
+            if (matrixSettings?.token_source !== 'env') {
                 const token = matrixField('token').value.trim();
                 if (token) payload.access_token = token;
             }
+            matrixField('login-password').value = '';
             return updateMatrix(payload);
+        }
+
+        function matrixLoginKey(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                signInMatrix();
+            }
+        }
+
+        function signInMatrix() {
+            if (matrixBusy || !matrixSettings || matrixSettings.token_source === 'env') return;
+            const settings = matrixPayload();
+            const user = matrixField('login-user').value.trim();
+            const input = matrixField('login-password');
+            const password = input.value;
+            if (!settings.homeserver || !user || !password) {
+                showMatrixError('Enter the homeserver URL, bot username, and password.');
+                return;
+            }
+            input.value = '';
+            return updateMatrix({user, password, settings}, 'POST');
         }
 
         function removeMatrixToken() {

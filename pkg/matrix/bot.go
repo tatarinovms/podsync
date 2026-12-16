@@ -21,13 +21,15 @@ import (
 )
 
 type Config struct {
-	Enabled     bool   `toml:"enabled"`
-	ServerURL   string `toml:"homeserver"`
-	RoomID      string `toml:"room_id"`
-	OwnerID     string `toml:"owner_id"`
-	FeedID      string `toml:"feed_id"`
-	Format      string `toml:"format"`
-	AccessToken string `toml:"access_token"`
+	Enabled      bool   `toml:"enabled"`
+	ServerURL    string `toml:"homeserver"`
+	RoomID       string `toml:"room_id"`
+	OwnerID      string `toml:"owner_id"`
+	FeedID       string `toml:"feed_id"`
+	Format       string `toml:"format"`
+	AudioQuality string `toml:"audio_quality"`
+	MaxHeight    int    `toml:"max_height"`
+	AccessToken  string `toml:"access_token"`
 }
 
 func (c Config) EffectiveToken(env string) string {
@@ -46,6 +48,14 @@ func ValidateHomeserver(raw string) error {
 }
 
 func (c Config) Validate(token string) error {
+	if c.AudioQuality != "" && c.AudioQuality != "high" && c.AudioQuality != "low" {
+		return errors.New("matrix.audio_quality must be high or low")
+	}
+	switch c.MaxHeight {
+	case 0, 480, 720, 1080, 1440, 2160:
+	default:
+		return errors.New("matrix.max_height must be 0, 480, 720, 1080, 1440, or 2160")
+	}
 	if !c.Enabled {
 		return nil
 	}
@@ -68,14 +78,18 @@ func (c Config) Validate(token string) error {
 	if c.Format != "" && c.Format != "audio" && c.Format != "video" {
 		return errors.New("matrix.format must be audio or video")
 	}
-	if strings.TrimSpace(token) == "" || len(token) > 4096 || strings.ContainsAny(token, " \t\r\n") {
+	if !validAccessToken(token) {
 		return errors.New("Matrix requires a valid access token when enabled (Web Admin or PODSYNC_MATRIX_ACCESS_TOKEN)")
 	}
 	return nil
 }
 
+func validAccessToken(token string) bool {
+	return token != "" && len(token) <= 4096 && !strings.ContainsFunc(token, func(r rune) bool { return r < '!' || r > '~' })
+}
+
 type LinkAdder interface {
-	AddURLOnce(ctx context.Context, feedID, source, format, submissionID string) (*model.Episode, error)
+	AddURLOnce(ctx context.Context, feedID, source, format, quality string, maxHeight int, submissionID string) (*model.Episode, error)
 }
 
 type Bot struct {
@@ -90,6 +104,9 @@ type Bot struct {
 func New(cfg Config, token, statePath string, adder LinkAdder) *Bot {
 	if cfg.Format == "" {
 		cfg.Format = "audio"
+	}
+	if cfg.AudioQuality == "" {
+		cfg.AudioQuality = "high"
 	}
 	scope, _ := json.Marshal([]string{cfg.ServerURL, cfg.RoomID, cfg.OwnerID, cfg.FeedID, token})
 	return &Bot{cfg: cfg, token: token, statePath: statePath, scope: digest(string(scope)), adder: adder,
@@ -266,7 +283,11 @@ func (b *Bot) handle(ctx context.Context, event roomEvent) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
 		return
 	}
-	ep, err := b.adder.AddURLOnce(ctx, b.cfg.FeedID, source, b.cfg.Format, "matrix:"+event.ID)
+	quality, maxHeight := b.cfg.AudioQuality, 0
+	if b.cfg.Format == "video" {
+		quality, maxHeight = "high", b.cfg.MaxHeight
+	}
+	ep, err := b.adder.AddURLOnce(ctx, b.cfg.FeedID, source, b.cfg.Format, quality, maxHeight, "matrix:"+event.ID)
 	if ctx.Err() != nil {
 		return
 	}
@@ -296,7 +317,9 @@ func (b *Bot) request(ctx context.Context, method, path, body string, out any) e
 	if err != nil {
 		return errors.New("cannot construct Matrix request")
 	}
-	req.Header.Set("Authorization", "Bearer "+b.token)
+	if b.token != "" {
+		req.Header.Set("Authorization", "Bearer "+b.token)
+	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

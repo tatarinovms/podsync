@@ -943,6 +943,19 @@
                                         <label class="form-label small fw-semibold" for="matrix-token">Bot access token</label>
                                         <input type="password" id="matrix-token" class="form-control form-control-sm font-monospace" autocomplete="off" maxlength="4096" aria-describedby="matrix-token-hint">
                                         <div class="form-text" id="matrix-token-hint">Use the token from the dedicated bot account.</div>
+                                        <details class="mt-2" id="matrix-password-login">
+                                            <summary class="small fw-semibold">Sign in with password</summary>
+                                            <p class="form-text mb-2">Use the dedicated bot account. Podsync saves the session token, not the password.</p>
+                                            <div class="mb-2">
+                                                <label class="form-label small" for="matrix-login-user">Bot Matrix ID or username</label>
+                                                <input type="text" id="matrix-login-user" class="form-control form-control-sm" autocomplete="off" maxlength="512" onkeydown="matrixLoginKey(event)">
+                                            </div>
+                                            <div class="mb-2">
+                                                <label class="form-label small" for="matrix-login-password">Bot password</label>
+                                                <input type="password" id="matrix-login-password" class="form-control form-control-sm" autocomplete="new-password" maxlength="4096" onkeydown="matrixLoginKey(event)">
+                                            </div>
+                                            <button type="button" class="btn btn-secondary btn-sm" onclick="signInMatrix()">Sign in and save</button>
+                                        </details>
                                     </div>
                                     <div class="col-12 col-lg-6">
                                         <label class="form-label small fw-semibold" for="matrix-room">Room ID</label>
@@ -959,7 +972,22 @@
                                     </div>
                                     <div class="col-12 col-lg-6">
                                         <label class="form-label small fw-semibold" for="matrix-format">Format</label>
-                                        <podsync-select id="matrix-format" class="form-select form-select-sm"><option value="audio">Audio</option><option value="video">Video</option></podsync-select>
+                                        <podsync-select id="matrix-format" class="form-select form-select-sm" onchange="toggleMatrixQuality()"><option value="audio">Audio</option><option value="video">Video</option></podsync-select>
+                                    </div>
+                                    <div class="col-12 col-lg-6" id="matrix-audio-options">
+                                        <label class="form-label small fw-semibold" for="matrix-audio-quality">Audio quality</label>
+                                        <podsync-select id="matrix-audio-quality" class="form-select form-select-sm"><option value="high">High</option><option value="low">Low</option></podsync-select>
+                                    </div>
+                                    <div class="col-12 col-lg-6 d-none" id="matrix-video-options">
+                                        <label class="form-label small fw-semibold" for="matrix-max-height">Preferred maximum video resolution</label>
+                                        <podsync-select id="matrix-max-height" class="form-select form-select-sm">
+                                            <option value="0">No preference</option>
+                                            <option value="480">480p</option>
+                                            <option value="720">720p (HD)</option>
+                                            <option value="1080">1080p (Full HD)</option>
+                                            <option value="1440">1440p (2K)</option>
+                                            <option value="2160">2160p (4K)</option>
+                                        </podsync-select>
                                     </div>
                                 </div>
                                 <div class="d-flex flex-wrap gap-2 mb-2">

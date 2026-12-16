@@ -29,6 +29,8 @@ func TestConfig(t *testing.T) {
 		func(c *Config) { c.OwnerID = "" },
 		func(c *Config) { c.FeedID = "ordinary-feed" },
 		func(c *Config) { c.Format = "mp4" },
+		func(c *Config) { c.AudioQuality = "medium" },
+		func(c *Config) { c.MaxHeight = -1 },
 	} {
 		bad := cfg
 		change(&bad)
@@ -36,10 +38,10 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-type addFunc func(ctx context.Context, feedID, source, format, submissionID string) (*model.Episode, error)
+type addFunc func(ctx context.Context, feedID, source, format, quality string, maxHeight int, submissionID string) (*model.Episode, error)
 
-func (fn addFunc) AddURLOnce(ctx context.Context, feedID, source, format, submissionID string) (*model.Episode, error) {
-	return fn(ctx, feedID, source, format, submissionID)
+func (fn addFunc) AddURLOnce(ctx context.Context, feedID, source, format, quality string, maxHeight int, submissionID string) (*model.Episode, error) {
+	return fn(ctx, feedID, source, format, quality, maxHeight, submissionID)
 }
 
 func TestSyncSkipsHistoryAndOnlyAcceptsOwnerLinkInConfiguredRoom(t *testing.T) {
@@ -87,8 +89,10 @@ func TestSyncSkipsHistoryAndOnlyAcceptsOwnerLinkInConfiguredRoom(t *testing.T) {
 	defer server.Close()
 	cfg.ServerURL = server.URL
 	statePath := filepath.Join(t.TempDir(), "matrix-state.json")
-	bot := New(cfg, "test-token", statePath, addFunc(func(_ context.Context, id, url, format, key string) (*model.Episode, error) {
+	bot := New(cfg, "test-token", statePath, addFunc(func(_ context.Context, id, url, format, quality string, maxHeight int, key string) (*model.Episode, error) {
 		added++
+		require.Equal(t, "high", quality)
+		require.Zero(t, maxHeight)
 		require.Equal(t, []string{"personal", "https://example.org/a.mp3", "audio", "matrix:$ok"}, []string{id, url, format, key})
 		return &model.Episode{ID: "episode-1"}, nil
 	}))
@@ -111,6 +115,33 @@ func TestSyncSkipsHistoryAndOnlyAcceptsOwnerLinkInConfiguredRoom(t *testing.T) {
 	require.Equal(t, "second", second)
 	require.Equal(t, 1, added)
 	require.EqualValues(t, 1, sent.Load())
+}
+
+func TestLinkUsesSelectedQualityForFormat(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+	for _, tc := range []struct {
+		format, wantQuality string
+		wantHeight          int
+	}{{"audio", "low", 0}, {"video", "high", 1080}} {
+		t.Run(tc.format, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.ServerURL, cfg.Format, cfg.AudioQuality, cfg.MaxHeight = server.URL, tc.format, "low", 1080
+			called := false
+			bot := New(cfg, "test-token", "", addFunc(func(_ context.Context, _, _, format, quality string, maxHeight int, _ string) (*model.Episode, error) {
+				called = true
+				require.Equal(t, tc.format, format)
+				require.Equal(t, tc.wantQuality, quality)
+				require.Equal(t, tc.wantHeight, maxHeight)
+				return &model.Episode{ID: "queued"}, nil
+			}))
+			bot.client.Transport = server.Client().Transport
+			event := roomEvent{ID: "$test", Sender: cfg.OwnerID, Type: "m.room.message"}
+			event.Content.Type, event.Content.Body = "m.text", "https://example.org/media"
+			bot.handle(context.Background(), event)
+			require.True(t, called)
+		})
+	}
 }
 
 func TestCheckRoom(t *testing.T) {

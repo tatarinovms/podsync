@@ -373,12 +373,12 @@ func (s *Service) AddURL(ctx context.Context, id, source, title, format string, 
 
 // AddURLOnce reuses the episode if the same external submission is replayed.
 // A different submission of the same URL is still a new episode.
-func (s *Service) AddURLOnce(ctx context.Context, id, source, format, submissionID string) (*model.Episode, error) {
+func (s *Service) AddURLOnce(ctx context.Context, id, source, format, quality string, maxHeight int, submissionID string) (*model.Episode, error) {
 	if submissionID == "" {
 		return nil, invalid("submission ID is required")
 	}
 	hash := sha256.Sum256([]byte(submissionID))
-	return s.addURL(ctx, id, strings.TrimSpace(source), "", format, "high", 0, hex.EncodeToString(hash[:16]))
+	return s.addURL(ctx, id, strings.TrimSpace(source), "", format, quality, maxHeight, hex.EncodeToString(hash[:16]))
 }
 
 func (s *Service) addURL(ctx context.Context, id, source, title, format, quality string, maxHeight int, memberID string) (*model.Episode, error) {

@@ -242,7 +242,7 @@ await assertAccessible('MCP settings');
 await screenshot('settings-mcp.png', true);
 
 let matrixData = {enabled:false, token_source:'none', format:'audio'};
-let matrixSave;
+let matrixSave, matrixLogin;
 const matrixPersonalFeeds = route => route.fulfill({json:[{id:'personal', title:'My Feed'}]});
 await page.route('**/api/v1/personal-feeds', matrixPersonalFeeds);
 await page.route('**/api/v1/matrix', route => {
@@ -250,6 +250,9 @@ await page.route('**/api/v1/matrix', route => {
   matrixSave = route.request().postDataJSON();
   const {access_token, ...settings} = matrixSave;
   matrixData = {...matrixData, ...settings, token_source: access_token ? 'config' : matrixData.token_source};
+ } else if (route.request().method() === 'POST') {
+  matrixLogin = route.request().postDataJSON();
+  matrixData = {...matrixData, ...matrixLogin.settings, token_source:'config'};
  }
  return route.fulfill({json:matrixData});
 });
@@ -262,15 +265,48 @@ await page.getByLabel('Room ID').fill('!room:example.org');
 await page.getByLabel('Owner Matrix ID').fill('@you:example.org');
 await page.locator('#matrix-feed [role="combobox"]').click();
 await page.getByRole('option', {name:'My Feed',exact:true}).click();
+assert.equal(await page.locator('#matrix-max-height').isVisible(), false);
+await page.locator('#matrix-audio-quality [role="combobox"]').click();
+await page.getByRole('option', {name:'Low',exact:true}).click();
 await page.locator('#tab-access-matrix').getByRole('button', {name:'Save',exact:true}).click();
 await page.waitForFunction(()=>document.querySelector('#matrix-status').textContent.startsWith('Enabled.'));
-assert.deepEqual(matrixSave, {enabled:true, homeserver:'https://matrix.example.org', room_id:'!room:example.org', owner_id:'@you:example.org', feed_id:'personal', format:'audio', access_token:'matrix-secret'});
+assert.deepEqual(matrixSave, {enabled:true, homeserver:'https://matrix.example.org', room_id:'!room:example.org', owner_id:'@you:example.org', feed_id:'personal', format:'audio', audio_quality:'low', max_height:0, access_token:'matrix-secret'});
 assert.equal(await page.getByLabel('Bot access token').inputValue(), '');
 await assertAccessible('Matrix settings');
+await page.locator('#matrix-format [role="combobox"]').click();
+await page.getByRole('option', {name:'Video',exact:true}).click();
+assert.equal(await page.locator('#matrix-audio-quality').isVisible(), false);
+await page.locator('#matrix-max-height [role="combobox"]').click();
+await page.getByRole('option', {name:'720p (HD)',exact:true}).click();
+await Promise.all([
+ page.waitForResponse(response => response.url().endsWith('/api/v1/matrix') && response.request().method() === 'PUT'),
+ page.locator('#tab-access-matrix').getByRole('button', {name:'Save',exact:true}).click(),
+]);
+await page.waitForFunction(()=>!document.querySelector('#matrix-fields').disabled);
+assert.equal(matrixSave.format, 'video');
+assert.equal(matrixSave.max_height, 720);
+assert.equal(matrixSave.audio_quality, 'low');
+assert.equal(matrixSave.access_token, undefined);
+await assertAccessible('Matrix video settings');
+await page.getByText('Sign in with password',{exact:true}).click();
+await page.getByLabel('Bot Matrix ID or username').fill('@bot:example.org');
+await page.getByLabel('Bot password',{exact:true}).fill('test-password');
+await assertAccessible('Matrix password sign-in');
+await Promise.all([
+ page.waitForResponse(response => response.url().endsWith('/api/v1/matrix') && response.request().method() === 'POST'),
+ page.getByRole('button',{name:'Sign in and save',exact:true}).click(),
+]);
+await page.waitForFunction(()=>!document.querySelector('#matrix-fields').disabled);
+assert.equal(matrixLogin.user, '@bot:example.org');
+assert.equal(matrixLogin.password, 'test-password');
+assert.equal(matrixLogin.settings.max_height, 720);
+assert.equal(matrixLogin.settings.access_token, undefined);
+assert.equal(await page.locator('#matrix-login-password').inputValue(), '');
 matrixData.token_source = 'env';
 await page.getByRole('button', {name:'Refresh settings',exact:true}).click();
 await page.waitForFunction(()=>document.querySelector('#matrix-homeserver').readOnly);
 assert.equal(await page.getByLabel('Bot access token').isDisabled(), true);
+assert.equal(await page.getByText('Sign in with password',{exact:true}).isVisible(), false);
 await page.unroute('**/api/v1/personal-feeds', matrixPersonalFeeds);
 // Grouped settings keep deep links and legacy bookmarks working.
 await page.goto(origin+'/#sources/downloader');

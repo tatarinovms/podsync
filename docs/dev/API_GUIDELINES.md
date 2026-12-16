@@ -300,8 +300,8 @@ paths keeps the target server's storage locations and port during migration.
 
 ### 3.6 Authentication & Security
 
-#### `GET, PUT /api/v1/matrix`
-Authenticated Web Admin integration for Matrix link intake. `GET` returns the settings and token source, never the token. `PUT` applies supplied fields: `enabled`, `homeserver`, `room_id`, `owner_id`, `feed_id`, `format`, and write-only `access_token`. Omit the token to keep it; send an empty string while disabled to remove it. With an environment token, the token and homeserver cannot be changed through this endpoint. For enabled settings the server verifies the token, room membership and Personal Feed before persisting and replacing the poller.
+#### `GET, PUT, POST /api/v1/matrix`
+Authenticated Web Admin integration for Matrix link intake. `GET` returns the settings and token source, never the token. `PUT` applies supplied fields: `enabled`, `homeserver`, `room_id`, `owner_id`, `feed_id`, `format`, `audio_quality` (`high` or `low`), `max_height` (`0`, `480`, `720`, `1080`, `1440`, or `2160`), and write-only `access_token`. The bot uses `audio_quality` for audio and `max_height` for video; `0` leaves the resolution unrestricted. Omit the token to keep it; send an empty string while disabled to remove it. With an environment token, the token and homeserver cannot be changed through this endpoint. For enabled settings the server verifies the token, room membership and Personal Feed before persisting and replacing the poller. `POST` takes `{ "user": "@bot:example.org", "password": "…", "settings": { ... } }`. It creates a new Matrix device via password sign-in and applies the supplied settings with its access token. The password is not persisted and the token is not returned. Password sign-in is unavailable with an environment-supplied token. If saving fails, Podsync attempts to revoke the new session.
 
 #### `GET, PUT, POST /api/v1/telegram`
 Authenticated Web Admin integration for the single-owner Telegram bot. `GET`

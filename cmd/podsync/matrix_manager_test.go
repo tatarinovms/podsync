@@ -44,7 +44,8 @@ func TestMatrixConfigureAndReplacePoller(t *testing.T) {
 	}
 	enabled := true
 	homeserver, room, owner, feed, token := "https://matrix.example", "!room:example", "@you:example", "personal", "secret"
-	status, err := m.Configure(ctx, web.MatrixConfigUpdate{Enabled: &enabled, Homeserver: &homeserver, RoomID: &room, OwnerID: &owner, FeedID: &feed, AccessToken: &token})
+	quality, maxHeight := "low", 720
+	status, err := m.Configure(ctx, web.MatrixConfigUpdate{Enabled: &enabled, Homeserver: &homeserver, RoomID: &room, OwnerID: &owner, FeedID: &feed, AudioQuality: &quality, MaxHeight: &maxHeight, AccessToken: &token})
 	require.NoError(t, err)
 	require.Equal(t, "config", status.TokenSource)
 	require.Equal(t, room+":secret", next(started))
@@ -52,6 +53,10 @@ func TestMatrixConfigureAndReplacePoller(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(9999), tree.Get("server.port"))
 	require.Equal(t, token, tree.Get("matrix.access_token"))
+	require.Equal(t, quality, status.AudioQuality)
+	require.Equal(t, maxHeight, status.MaxHeight)
+	require.Equal(t, quality, tree.Get("matrix.audio_quality"))
+	require.EqualValues(t, maxHeight, tree.Get("matrix.max_height"))
 	fi, err := os.Stat(path)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0600), fi.Mode().Perm())
@@ -93,6 +98,59 @@ func TestMatrixConfigureAndReplacePoller(t *testing.T) {
 	tree, err = toml.LoadFile(path)
 	require.NoError(t, err)
 	require.False(t, tree.Has("matrix.access_token"))
+}
+
+type fakeMatrixPasswordClient struct {
+	token   string
+	revoked string
+}
+
+func (f *fakeMatrixPasswordClient) LoginWithPassword(_ context.Context, user, password string) (string, error) {
+	if user != "@bot:example" || password != "test-password" {
+		return "", errors.New("bad login")
+	}
+	return f.token, nil
+}
+
+func (f *fakeMatrixPasswordClient) LogoutSession(_ context.Context, token string) error {
+	f.revoked = token
+	return nil
+}
+
+func TestMatrixPasswordLoginPersistsOnlyToken(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, os.WriteFile(path, []byte("[server]\nport = 9999\n"), 0600))
+	client := &fakeMatrixPasswordClient{token: "new-session"}
+	home := "https://matrix.example"
+	m := &matrixManager{
+		ctx: ctx,
+		app: &AppFeedManager{cfg: &Config{}, configPath: path},
+		passwordClient: func(cfg matrix.Config) matrixPasswordClient {
+			require.Equal(t, home, cfg.ServerURL)
+			return client
+		},
+	}
+	req := web.MatrixLoginRequest{User: "@bot:example", Password: "test-password", Settings: web.MatrixConfigUpdate{Homeserver: &home}}
+	status, err := m.Login(ctx, req)
+	require.NoError(t, err)
+	require.Equal(t, "config", status.TokenSource)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "new-session")
+	require.NotContains(t, string(raw), "test-password")
+	require.NotContains(t, string(raw), "@bot:example")
+
+	client.token = "another-session"
+	m.app.configPath = filepath.Join(t.TempDir(), "missing.toml")
+	_, err = m.Login(ctx, req)
+	require.ErrorContains(t, err, "load config")
+	require.Equal(t, "another-session", client.revoked)
+	require.Equal(t, "new-session", m.current().AccessToken)
+
+	m.envToken = "from-env"
+	_, err = m.Login(ctx, req)
+	require.ErrorContains(t, err, "PODSYNC_MATRIX_ACCESS_TOKEN")
 }
 
 func TestMatrixProtectsEnvironmentToken(t *testing.T) {

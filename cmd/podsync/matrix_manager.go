@@ -13,19 +13,28 @@ import (
 
 // Matrix settings are stored before replacing the running poller. The shared
 // config write lock serializes changes with the other settings and shutdown.
+type matrixPasswordClient interface {
+	LoginWithPassword(context.Context, string, string) (string, error)
+	LogoutSession(context.Context, string) error
+}
+
 type matrixManager struct {
-	app      *AppFeedManager
-	ctx      context.Context
-	envToken string
-	run      func(context.Context, matrix.Config, string)
-	check    func(context.Context, matrix.Config, string) error
-	cancel   context.CancelFunc
-	done     chan struct{}
+	app            *AppFeedManager
+	ctx            context.Context
+	envToken       string
+	run            func(context.Context, matrix.Config, string)
+	check          func(context.Context, matrix.Config, string) error
+	passwordClient func(matrix.Config) matrixPasswordClient
+	cancel         context.CancelFunc
+	done           chan struct{}
 }
 
 func newMatrixManager(ctx context.Context, app *AppFeedManager, envToken, statePath string) *matrixManager {
 	m := &matrixManager{
 		app: app, ctx: ctx, envToken: envToken,
+		passwordClient: func(cfg matrix.Config) matrixPasswordClient {
+			return matrix.New(cfg, "", "", nil)
+		},
 		run: func(ctx context.Context, cfg matrix.Config, token string) {
 			matrix.New(cfg, token, statePath, app.personalFeeds).Run(ctx)
 		},
@@ -54,12 +63,15 @@ func (m *matrixManager) current() matrix.Config {
 
 func (m *matrixManager) Status() web.MatrixStatus {
 	cfg := m.current()
-	status := web.MatrixStatus{Enabled: cfg.Enabled, RoomID: cfg.RoomID, OwnerID: cfg.OwnerID, FeedID: cfg.FeedID, Format: cfg.Format, TokenSource: "none"}
+	status := web.MatrixStatus{Enabled: cfg.Enabled, RoomID: cfg.RoomID, OwnerID: cfg.OwnerID, FeedID: cfg.FeedID, Format: cfg.Format, AudioQuality: cfg.AudioQuality, MaxHeight: cfg.MaxHeight, TokenSource: "none"}
 	if matrix.ValidateHomeserver(cfg.ServerURL) == nil {
 		status.Homeserver = cfg.ServerURL
 	}
 	if status.Format == "" {
 		status.Format = "audio"
+	}
+	if status.AudioQuality == "" {
+		status.AudioQuality = "high"
 	}
 	if m.envToken != "" {
 		status.TokenSource = "env"
@@ -72,17 +84,61 @@ func (m *matrixManager) Status() web.MatrixStatus {
 func (m *matrixManager) Configure(ctx context.Context, update web.MatrixConfigUpdate) (web.MatrixStatus, error) {
 	m.app.configWriteMu.Lock()
 	defer m.app.configWriteMu.Unlock()
+	return m.configureLocked(ctx, update)
+}
 
+func (m *matrixManager) Login(ctx context.Context, req web.MatrixLoginRequest) (web.MatrixStatus, error) {
+	m.app.configWriteMu.Lock()
+	defer m.app.configWriteMu.Unlock()
+
+	if m.envToken != "" {
+		return web.MatrixStatus{}, errors.New("password login is unavailable while PODSYNC_MATRIX_ACCESS_TOKEN is set")
+	}
+	if m.ctx.Err() != nil {
+		return web.MatrixStatus{}, errors.New("Podsync is shutting down")
+	}
+	current := m.current()
+	server := current.ServerURL
+	if req.Settings.Homeserver != nil {
+		server = strings.TrimRight(strings.TrimSpace(*req.Settings.Homeserver), "/")
+	}
+	if err := matrix.ValidateHomeserver(server); err != nil {
+		return web.MatrixStatus{}, err
+	}
+	client := m.passwordClient(matrix.Config{ServerURL: server})
+	loginCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	token, err := client.LoginWithPassword(loginCtx, strings.TrimSpace(req.User), req.Password)
+	cancel()
+	if err != nil {
+		return web.MatrixStatus{}, err
+	}
+	req.Settings.AccessToken = &token
+	status, err := m.configureLocked(ctx, req.Settings)
+	if err != nil && token != current.AccessToken {
+		// The new device was not saved; try to revoke only that session.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if client.LogoutSession(cleanupCtx, token) != nil {
+			return status, errors.New(err.Error() + "; could not revoke the new Matrix session; remove it from the bot account's devices")
+		}
+	}
+	return status, err
+}
+
+func (m *matrixManager) configureLocked(ctx context.Context, update web.MatrixConfigUpdate) (web.MatrixStatus, error) {
 	current := m.current()
 	next := current
 	if update.Enabled != nil {
 		next.Enabled = *update.Enabled
 	}
+	if update.MaxHeight != nil {
+		next.MaxHeight = *update.MaxHeight
+	}
 	if update.Homeserver != nil {
 		next.ServerURL = strings.TrimRight(strings.TrimSpace(*update.Homeserver), "/")
 	}
 	for _, field := range []struct{ input, dest *string }{
-		{update.RoomID, &next.RoomID}, {update.OwnerID, &next.OwnerID}, {update.FeedID, &next.FeedID}, {update.Format, &next.Format}, {update.AccessToken, &next.AccessToken},
+		{update.RoomID, &next.RoomID}, {update.OwnerID, &next.OwnerID}, {update.FeedID, &next.FeedID}, {update.Format, &next.Format}, {update.AudioQuality, &next.AudioQuality}, {update.AccessToken, &next.AccessToken},
 	} {
 		if field.input != nil {
 			*field.dest = strings.TrimSpace(*field.input)
@@ -128,6 +184,8 @@ func (m *matrixManager) Configure(ctx context.Context, update web.MatrixConfigUp
 	tree.Set("matrix.owner_id", next.OwnerID)
 	tree.Set("matrix.feed_id", next.FeedID)
 	tree.Set("matrix.format", next.Format)
+	tree.Set("matrix.audio_quality", next.AudioQuality)
+	tree.Set("matrix.max_height", int64(next.MaxHeight))
 	if next.AccessToken == "" {
 		tree.Delete("matrix.access_token")
 	} else {

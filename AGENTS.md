@@ -11,7 +11,7 @@ and [README_RU.md](README_RU.md); configuration defaults and examples live in
 
 | Area | Source of truth |
 |---|---|
-| Startup, configuration, feed lifecycle, queue admission, Telegram settings | `cmd/podsync/` |
+| Startup, configuration, feed lifecycle, queue admission, Telegram and Matrix settings | `cmd/podsync/` |
 | Source metadata, RSS and Apple Podcasts, local audiobook discovery | `pkg/builder/` |
 | Persistent jobs, metadata, local/S3 storage, zero-copy audiobook mounts | `pkg/jobqueue/`, `pkg/db/`, `pkg/fs/` |
 | Mirrored feed updates, episode filtering, downloader, RSS generation | `services/update/`, `pkg/ytdl/`, `pkg/feed/` |
@@ -58,8 +58,7 @@ and [UI design rules](docs/dev/DESIGN.md) instead of duplicating their inventori
   `PODSYNC_TELEGRAM_BOT_TOKEN` takes precedence; do not expose the token in API
   responses. Telegram pairing and configuration are web-only, not MCP tools.
 - Matrix intake only accepts plain-text links from the configured owner in the
-  configured room. Keep its access token environment-only and skip room history
-  during initial sync. Configuration is startup-only, not a Web Admin or MCP tool.
+  configured room and skips history during initial sync. Web Admin saves settings atomically before switching pollers and never returns tokens. Environment tokens have priority and must not be sent to a homeserver chosen through the UI. Matrix configuration is web-only, not an MCP tool.
 
 ## Web Admin and extensions
 

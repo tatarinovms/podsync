@@ -78,7 +78,16 @@ await page.addInitScript(()=>localStorage.setItem('podsync-theme','mocha'));
 async function assertBrandIcon(selector) {
  const icon = page.locator(selector);
  await icon.waitFor({state:'visible'});
- assert.equal(await icon.evaluate(async img => { await img.decode(); return img.naturalWidth; }), 180);
+ const result = await icon.evaluate(async img => {
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  return {width: canvas.width, corner:ctx.getImageData(0,0,1,1).data[3], center:ctx.getImageData(canvas.width/2,canvas.height/2,1,1).data[3]};
+ });
+ assert.deepEqual(result, {width:128, corner:0, center:255}, 'Brand icon has transparent padding and visible artwork');
 }
 await page.goto(origin);
 await assertBrandIcon('#login-view img');
@@ -231,6 +240,38 @@ await page.locator('#tab-access .settings-subnav [data-bs-target="#tab-mcp"]').c
 await page.waitForSelector('#tab-mcp.active');
 await assertAccessible('MCP settings');
 await screenshot('settings-mcp.png', true);
+
+let matrixData = {enabled:false, token_source:'none', format:'audio'};
+let matrixSave;
+const matrixPersonalFeeds = route => route.fulfill({json:[{id:'personal', title:'My Feed'}]});
+await page.route('**/api/v1/personal-feeds', matrixPersonalFeeds);
+await page.route('**/api/v1/matrix', route => {
+ if (route.request().method() === 'PUT') {
+  matrixSave = route.request().postDataJSON();
+  const {access_token, ...settings} = matrixSave;
+  matrixData = {...matrixData, ...settings, token_source: access_token ? 'config' : matrixData.token_source};
+ }
+ return route.fulfill({json:matrixData});
+});
+await page.getByRole('tab', {name:'Matrix', exact:true}).click();
+await page.waitForFunction(()=>document.querySelector('#matrix-status').textContent === 'Disabled.');
+await page.getByLabel('Enable Matrix link intake').check();
+await page.getByLabel('Homeserver URL').fill('https://matrix.example.org');
+await page.getByLabel('Bot access token').fill('matrix-secret');
+await page.getByLabel('Room ID').fill('!room:example.org');
+await page.getByLabel('Owner Matrix ID').fill('@you:example.org');
+await page.locator('#matrix-feed [role="combobox"]').click();
+await page.getByRole('option', {name:'My Feed',exact:true}).click();
+await page.locator('#tab-access-matrix').getByRole('button', {name:'Save',exact:true}).click();
+await page.waitForFunction(()=>document.querySelector('#matrix-status').textContent.startsWith('Enabled.'));
+assert.deepEqual(matrixSave, {enabled:true, homeserver:'https://matrix.example.org', room_id:'!room:example.org', owner_id:'@you:example.org', feed_id:'personal', format:'audio', access_token:'matrix-secret'});
+assert.equal(await page.getByLabel('Bot access token').inputValue(), '');
+await assertAccessible('Matrix settings');
+matrixData.token_source = 'env';
+await page.getByRole('button', {name:'Refresh settings',exact:true}).click();
+await page.waitForFunction(()=>document.querySelector('#matrix-homeserver').readOnly);
+assert.equal(await page.getByLabel('Bot access token').isDisabled(), true);
+await page.unroute('**/api/v1/personal-feeds', matrixPersonalFeeds);
 // Grouped settings keep deep links and legacy bookmarks working.
 await page.goto(origin+'/#sources/downloader');
 await page.waitForFunction(()=>currentTab==='tab-sources' && document.querySelector('#tab-downloader').classList.contains('active'));

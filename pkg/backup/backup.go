@@ -57,6 +57,7 @@ type RestoreOptions struct {
 	CookiesPath           string
 	PreserveStoragePaths  bool
 	RestoreSecrets        bool
+	PreserveMatrix        bool // keep the target homeserver when its token is supplied by the environment
 	RestoreDatabase       bool
 	RestoreCovers         bool
 	RestoreCookies        bool
@@ -277,10 +278,10 @@ func Restore(ctx context.Context, r io.Reader, opts RestoreOptions) (*RestoreRes
 	if err != nil {
 		return nil, err
 	}
-	if opts.PreserveStoragePaths || !opts.RestoreSecrets {
+	if opts.PreserveStoragePaths || !opts.RestoreSecrets || opts.PreserveMatrix {
 		current, readErr := os.ReadFile(opts.ConfigPath)
 		if readErr == nil {
-			config, err = mergeConfig(config, current, opts.PreserveStoragePaths, !opts.RestoreSecrets)
+			config, err = mergeConfig(config, current, opts.PreserveStoragePaths, !opts.RestoreSecrets, opts.PreserveMatrix)
 			if err != nil {
 				return nil, err
 			}
@@ -490,12 +491,15 @@ func withoutSecrets(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, key := range []string{"tokens", "server.admin.password", "downloader.proxy", "downloader.proxies", "telegram.token"} {
+	for _, key := range []string{"tokens", "server.admin.password", "downloader.proxy", "downloader.proxies", "telegram.token", "matrix.access_token"} {
 		tree.Delete(key)
+	}
+	if tree.Get("matrix.enabled") == true {
+		tree.Set("matrix.enabled", false)
 	}
 	return []byte(tree.String()), nil
 }
-func mergeConfig(incoming, current []byte, preserveStoragePaths, preserveSecrets bool) ([]byte, error) {
+func mergeConfig(incoming, current []byte, preserveStoragePaths, preserveSecrets, preserveMatrix bool) ([]byte, error) {
 	in, err := toml.LoadBytes(incoming)
 	if err != nil {
 		return nil, err
@@ -518,6 +522,13 @@ func mergeConfig(incoming, current []byte, preserveStoragePaths, preserveSecrets
 			if value := cur.Get(key); value != nil {
 				in.Set(key, value)
 			}
+		}
+	}
+	if preserveSecrets || preserveMatrix {
+		// Do not send a target credential to a homeserver taken from the backup.
+		in.Delete("matrix")
+		if value := cur.Get("matrix"); value != nil {
+			in.Set("matrix", value)
 		}
 	}
 	return []byte(in.String()), nil

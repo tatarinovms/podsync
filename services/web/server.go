@@ -26,6 +26,7 @@ type Server struct {
 	adminMgr      AdminManager
 	personal      *personal.Service
 	telegram      TelegramControl
+	matrix        MatrixControl
 	adminUpdateMu sync.Mutex
 	mcpHandler    http.Handler
 	rateLimiter   *LoginRateLimiter

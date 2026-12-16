@@ -23,7 +23,7 @@ This skill provides comprehensive instructions for AI agents on how to monitor, 
 - For a complete library inventory, call both `list_feeds` and `list_personal_feeds`. The first lists channel feeds and audiobooks; personal feeds have a separate tool. An empty result from either tool does not mean the entire library is empty.
 - Older stdio clients can report `personal feeds service is not enabled` while direct HTTP MCP works. Compare `tools/list` and `list_personal_feeds` through authenticated `POST /mcp` before concluding that personal feeds are absent. Updating and restarting the stdio client enables the relay; update the daemon as well to correct an older hardcoded `serverInfo.version`.
 
-For Matrix link intake, use `docs/matrix.md` (or `docs/ru/matrix.md`). Matrix is configured in `config.toml` and requires a daemon restart; there is no MCP or Web Admin configuration. Supply `PODSYNC_MATRIX_ACCESS_TOKEN` through the process environment, not via chat or a tool call. Use `list_personal_feeds` to verify the configured target feed.
+For Matrix link intake, use `docs/matrix.md` (or `docs/ru/matrix.md`). Configure Matrix in Web Admin under **Access & integrations → Matrix**; there is no MCP configuration tool. Keep the token out of chat and tool arguments. `PODSYNC_MATRIX_ACCESS_TOKEN` can be supplied through the process environment and overrides a saved token. Use `list_personal_feeds` to verify the configured target feed.
 
 ## MCP Tools Reference
 

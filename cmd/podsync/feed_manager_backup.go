@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -121,7 +122,11 @@ func (m *AppFeedManager) RestoreSystemBackup(ctx context.Context, r io.Reader, o
 	m.mu.RLock()
 	configPath, coversDir, cookiesPath := m.backupLocationsLocked()
 	m.mu.RUnlock()
-	result, err := backup.Restore(ctx, r, backup.RestoreOptions{ConfigPath: configPath, CoversDir: coversDir, CookiesPath: cookiesPath, PreserveStoragePaths: opts.PreservePaths, RestoreSecrets: opts.RestoreSecrets, RestoreDatabase: true, RestoreCovers: true, RestoreCookies: opts.RestoreSecrets, RestoreDatabaseStream: store.RestoreBackup})
+	if matrix := m.matrixControl; matrix != nil {
+		matrix.stopLocked()
+		defer func() { matrix.applyLocked(matrix.current()) }()
+	}
+	result, err := backup.Restore(ctx, r, backup.RestoreOptions{PreserveMatrix: os.Getenv("PODSYNC_MATRIX_ACCESS_TOKEN") != "", ConfigPath: configPath, CoversDir: coversDir, CookiesPath: cookiesPath, PreserveStoragePaths: opts.PreservePaths, RestoreSecrets: opts.RestoreSecrets, RestoreDatabase: true, RestoreCovers: true, RestoreCookies: opts.RestoreSecrets, RestoreDatabaseStream: store.RestoreBackup})
 	if err != nil {
 		return nil, err
 	}

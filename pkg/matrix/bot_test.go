@@ -113,6 +113,35 @@ func TestSyncSkipsHistoryAndOnlyAcceptsOwnerLinkInConfiguredRoom(t *testing.T) {
 	require.EqualValues(t, 1, sent.Load())
 }
 
+func TestCheckRoom(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/_matrix/client/v3/account/whoami":
+			_, _ = w.Write([]byte(`{"user_id":"@bot:example"}`))
+		case "/_matrix/client/v3/joined_rooms":
+			_, _ = w.Write([]byte(`{"joined_rooms":["!room:example"]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	cfg := testConfig()
+	cfg.ServerURL = server.URL
+	bot := New(cfg, "test-token", "", nil)
+	bot.client.Transport = server.Client().Transport
+	require.NoError(t, bot.CheckRoom(context.Background()))
+	bot.cfg.RoomID = "!other:example"
+	require.ErrorContains(t, bot.CheckRoom(context.Background()), "must join")
+	bot.cfg.OwnerID = "@bot:example"
+	require.ErrorContains(t, bot.CheckRoom(context.Background()), "dedicated bot account")
+	bot.token = "wrong-token"
+	require.ErrorContains(t, bot.CheckRoom(context.Background()), "HTTP 401")
+}
+
 func TestRequestDoesNotFollowRedirect(t *testing.T) {
 	target := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("Matrix request followed a redirect")

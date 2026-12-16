@@ -25,7 +25,7 @@
         </div>
         <div class="card p-4 p-md-5 shadow-lg" style="max-width: 420px; width: 100%;">
             <div class="text-center mb-4">
-                <img src="./apple-touch-icon.png" width="64" height="64" alt="">
+                <img src="./brand-icon.png" width="64" height="64" alt="">
                 <h3 class="fw-bold mt-2 navbar-brand-gradient">Podsync Admin</h3>
                 <p class="text-muted small">Podcast and API Management</p>
             </div>
@@ -54,7 +54,7 @@
             <div class="container-fluid px-4">
                 <button class="btn btn-light mobile-menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="mainTabs" aria-expanded="false" onclick="toggleNavigation()"><i aria-hidden="true" class="bi bi-list"></i></button>
                 <a class="navbar-brand d-flex align-items-center gap-2 flex-shrink-0" href="#feeds">
-                    <img src="./apple-touch-icon.png" width="32" height="32" alt="">
+                    <img src="./brand-icon.png" width="32" height="32" alt="">
                     <span class="navbar-brand-gradient fs-4">Podsync</span>
                     <span class="badge bg-light text-secondary border fs-6 fw-normal ms-1 d-none" id="nav-version"></span>
                 </a>
@@ -789,6 +789,7 @@
                         <li class="nav-item" role="presentation"><button class="nav-link active" id="access-tab-security" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#tab-access-security" aria-controls="tab-access-security" aria-selected="true"><i aria-hidden="true" class="bi bi-shield-lock me-2"></i>Security &amp; access</button></li>
                         <li class="nav-item" role="presentation"><button class="nav-link" id="access-tab-mcp" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#tab-mcp" aria-controls="tab-mcp" aria-selected="false"><i aria-hidden="true" class="bi bi-robot me-2"></i>MCP &amp; integrations</button></li>
 						<li class="nav-item" role="presentation"><button class="nav-link" id="access-tab-telegram" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#tab-access-telegram" aria-controls="tab-access-telegram" aria-selected="false"><i aria-hidden="true" class="bi bi-telegram me-2"></i>Telegram</button></li>
+                        <li class="nav-item" role="presentation"><button class="nav-link" id="access-tab-matrix" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#tab-access-matrix" aria-controls="tab-access-matrix" aria-selected="false"><i aria-hidden="true" class="bi bi-chat-dots me-2"></i>Matrix</button></li>
                     </ul>
 
                     <div class="tab-content">
@@ -918,6 +919,58 @@
                             <button class="btn btn-secondary btn-sm" type="button" id="telegram-test-btn" onclick="telegramAction('test')">Send test</button>
                             <button class="btn btn-secondary btn-sm" type="button" id="telegram-disconnect-btn" onclick="telegramAction('disconnect')">Disconnect</button>
                         </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="tab-access-matrix" role="tabpanel" aria-labelledby="access-tab-matrix">
+                    <div class="card p-4 mt-4">
+                        <h2 class="h5 mb-1">Matrix link intake</h2>
+                        <p class="text-muted small mb-3">Invite a dedicated Matrix account to a private, unencrypted room. After enabling, send one media link per message from the owner account.</p>
+                        <form onsubmit="saveMatrix(event)">
+                            <fieldset id="matrix-fields" disabled>
+                                <legend class="visually-hidden">Matrix settings</legend>
+                                <div class="form-check form-switch mb-3">
+                                    <input class="form-check-input" type="checkbox" id="matrix-enabled">
+                                    <label class="form-check-label small fw-semibold" for="matrix-enabled">Enable Matrix link intake</label>
+                                </div>
+                                <div class="row g-3 mb-3">
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-homeserver">Homeserver URL</label>
+                                        <input type="url" id="matrix-homeserver" class="form-control form-control-sm" placeholder="https://matrix.example.org" maxlength="1024" aria-describedby="matrix-homeserver-hint">
+                                        <div class="form-text" id="matrix-homeserver-hint">The HTTPS server used by the bot account.</div>
+                                    </div>
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-token">Bot access token</label>
+                                        <input type="password" id="matrix-token" class="form-control form-control-sm font-monospace" autocomplete="off" maxlength="4096" aria-describedby="matrix-token-hint">
+                                        <div class="form-text" id="matrix-token-hint">Use the token from the dedicated bot account.</div>
+                                    </div>
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-room">Room ID</label>
+                                        <input type="text" id="matrix-room" class="form-control form-control-sm" placeholder="!room:example.org" maxlength="512">
+                                    </div>
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-owner">Owner Matrix ID</label>
+                                        <input type="text" id="matrix-owner" class="form-control form-control-sm" placeholder="@you:example.org" maxlength="512" aria-describedby="matrix-owner-hint">
+                                        <div class="form-text" id="matrix-owner-hint">Your Matrix account, not the bot account.</div>
+                                    </div>
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-feed">Personal Feed</label>
+                                        <podsync-select id="matrix-feed" class="form-select form-select-sm"><option value="">Select a feed</option></podsync-select>
+                                    </div>
+                                    <div class="col-12 col-lg-6">
+                                        <label class="form-label small fw-semibold" for="matrix-format">Format</label>
+                                        <podsync-select id="matrix-format" class="form-select form-select-sm"><option value="audio">Audio</option><option value="video">Video</option></podsync-select>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2 mb-2">
+                                    <button type="submit" class="btn btn-brand btn-sm">Save</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="matrix-remove-token" onclick="removeMatrixToken()">Remove token</button>
+                                </div>
+                            </fieldset>
+                        </form>
+                        <p class="small mb-2" id="matrix-status" role="status">Loading…</p>
+                        <p class="small text-danger d-none mb-2" id="matrix-error" role="alert"></p>
+                        <button class="btn btn-secondary btn-sm align-self-start" type="button" onclick="loadMatrix()">Refresh settings</button>
                     </div>
                 </div>
 

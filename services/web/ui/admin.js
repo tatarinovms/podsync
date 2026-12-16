@@ -831,6 +831,117 @@
             }
         }
 
+        let matrixSettings = null;
+        let matrixBusy = false;
+
+        function matrixField(id) {
+            return document.getElementById('matrix-' + id);
+        }
+
+        function showMatrixError(message = '') {
+            const error = matrixField('error');
+            error.textContent = message;
+            error.classList.toggle('d-none', !message);
+        }
+
+        function renderMatrix(data) {
+            matrixSettings = data;
+            const fromEnv = data.token_source === 'env';
+            matrixField('enabled').checked = data.enabled;
+            matrixField('homeserver').value = data.homeserver || '';
+            matrixField('homeserver').readOnly = fromEnv;
+            matrixField('homeserver-hint').textContent = fromEnv
+                ? 'With an environment token, set the homeserver in config.toml and restart Podsync.'
+                : 'The HTTPS server used by the bot account.';
+            matrixField('room').value = data.room_id || '';
+            matrixField('owner').value = data.owner_id || '';
+            matrixField('feed').value = data.feed_id || '';
+            matrixField('format').value = data.format || 'audio';
+            matrixField('token').value = '';
+            matrixField('token').disabled = fromEnv;
+            matrixField('token-hint').textContent = fromEnv
+                ? 'Supplied by PODSYNC_MATRIX_ACCESS_TOKEN. Change the environment and restart Podsync to replace it.'
+                : data.token_source === 'config' ? 'Saved. Leave blank to keep it.' : 'Use the token from the dedicated bot account.';
+            matrixField('remove-token').disabled = data.enabled || data.token_source !== 'config';
+            matrixField('status').textContent = data.enabled
+                ? 'Enabled. Send a new link in the room to verify intake.'
+                : 'Disabled.';
+            showMatrixError();
+        }
+
+        async function matrixRequest(path, options) {
+            const response = await fetch(path, options);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Unable to load or save Matrix settings');
+            return data;
+        }
+
+        async function loadMatrix() {
+            if (matrixBusy) return;
+            matrixBusy = true;
+            matrixField('fields').disabled = true;
+            matrixField('status').textContent = 'Loading…';
+            try {
+                const [data, feeds] = await Promise.all([matrixRequest('/api/v1/matrix'), matrixRequest('/api/v1/personal-feeds')]);
+                const select = matrixField('feed');
+                select.options.forEach(option => option.remove());
+                select.append(new Option('Select a feed', ''));
+                for (const feed of feeds || []) select.append(new Option(feed.title || feed.id, feed.id));
+                if (data.feed_id && !select.options.some(option => option.value === data.feed_id)) {
+                    select.append(new Option(data.feed_id + ' (not found)', data.feed_id));
+                }
+                renderMatrix(data);
+            } catch (err) {
+                matrixField('status').textContent = 'Unable to load Matrix settings.';
+                showMatrixError(err.message);
+            } finally {
+                matrixBusy = false;
+                matrixField('fields').disabled = !matrixSettings;
+            }
+        }
+
+        async function updateMatrix(payload) {
+            if (matrixBusy || !matrixSettings) return;
+            matrixBusy = true;
+            matrixField('fields').disabled = true;
+            showMatrixError();
+            try {
+                renderMatrix(await matrixRequest('/api/v1/matrix', {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload),
+                }));
+                showToast('Matrix settings saved');
+            } catch (err) {
+                showMatrixError(err.message);
+            } finally {
+                matrixBusy = false;
+                matrixField('fields').disabled = false;
+                matrixField('token').value = '';
+            }
+        }
+
+        function saveMatrix(event) {
+            event.preventDefault();
+            const payload = {
+                enabled: matrixField('enabled').checked,
+                room_id: matrixField('room').value.trim(),
+                owner_id: matrixField('owner').value.trim(),
+                feed_id: matrixField('feed').value,
+                format: matrixField('format').value,
+            };
+            if (matrixSettings?.token_source !== 'env') {
+                payload.homeserver = matrixField('homeserver').value.trim();
+                const token = matrixField('token').value.trim();
+                if (token) payload.access_token = token;
+            }
+            return updateMatrix(payload);
+        }
+
+        function removeMatrixToken() {
+            if (confirm('Remove the saved Matrix access token?')) return updateMatrix({access_token: ''});
+        }
+
         function ensureOptionAndSelect(selectEl, val) {
             if (!selectEl) return;
             let found = false;
@@ -4192,7 +4303,7 @@
         const settingsPanelIDs = {
             sources: { tokens: 'tab-tokens', downloader: 'tab-downloader' },
             system: { overview: 'tab-system-overview', backup: 'tab-system-backup' },
-            access: { security: 'tab-access-security', mcp: 'tab-mcp', telegram: 'tab-access-telegram' },
+            access: { security: 'tab-access-security', mcp: 'tab-mcp', telegram: 'tab-access-telegram', matrix: 'tab-access-matrix' },
         };
         const settingsPanelLoaders = {
             'tab-tokens': () => loadTokens(),
@@ -4200,6 +4311,7 @@
             'tab-system-overview': () => loadSystem(),
             'tab-access-security': () => loadAuthSecurity(),
             'tab-access-telegram': () => loadTelegram(),
+            'tab-access-matrix': () => loadMatrix(),
             'tab-mcp': () => loadMCPConfig(),
         };
 

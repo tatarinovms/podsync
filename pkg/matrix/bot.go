@@ -21,21 +21,36 @@ import (
 )
 
 type Config struct {
-	Enabled   bool   `toml:"enabled"`
-	ServerURL string `toml:"homeserver"`
-	RoomID    string `toml:"room_id"`
-	OwnerID   string `toml:"owner_id"`
-	FeedID    string `toml:"feed_id"`
-	Format    string `toml:"format"`
+	Enabled     bool   `toml:"enabled"`
+	ServerURL   string `toml:"homeserver"`
+	RoomID      string `toml:"room_id"`
+	OwnerID     string `toml:"owner_id"`
+	FeedID      string `toml:"feed_id"`
+	Format      string `toml:"format"`
+	AccessToken string `toml:"access_token"`
+}
+
+func (c Config) EffectiveToken(env string) string {
+	if env != "" {
+		return env
+	}
+	return c.AccessToken
+}
+
+func ValidateHomeserver(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(raw, "#") {
+		return errors.New("matrix.homeserver must be an HTTPS URL without credentials, query, or fragment")
+	}
+	return nil
 }
 
 func (c Config) Validate(token string) error {
 	if !c.Enabled {
 		return nil
 	}
-	u, err := url.Parse(c.ServerURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(c.ServerURL, "#") {
-		return errors.New("matrix.homeserver must be an HTTPS URL without credentials, query, or fragment")
+	if err := ValidateHomeserver(c.ServerURL); err != nil {
+		return err
 	}
 	if !strings.HasPrefix(c.RoomID, "!") || len(c.RoomID) < 2 || strings.ContainsAny(c.RoomID, " \r\n\t") {
 		return errors.New("matrix.room_id must be a Matrix room ID starting with !, not an alias")
@@ -53,8 +68,8 @@ func (c Config) Validate(token string) error {
 	if c.Format != "" && c.Format != "audio" && c.Format != "video" {
 		return errors.New("matrix.format must be audio or video")
 	}
-	if strings.TrimSpace(token) == "" || strings.ContainsAny(token, " \t\r\n") {
-		return errors.New("Matrix requires a valid PODSYNC_MATRIX_ACCESS_TOKEN when enabled")
+	if strings.TrimSpace(token) == "" || len(token) > 4096 || strings.ContainsAny(token, " \t\r\n") {
+		return errors.New("Matrix requires a valid access token when enabled (Web Admin or PODSYNC_MATRIX_ACCESS_TOKEN)")
 	}
 	return nil
 }
@@ -80,6 +95,31 @@ func New(cfg Config, token, statePath string, adder LinkAdder) *Bot {
 	return &Bot{cfg: cfg, token: token, statePath: statePath, scope: digest(string(scope)), adder: adder,
 		client: &http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
+}
+
+// CheckRoom verifies a credential and room membership before enabling intake.
+func (b *Bot) CheckRoom(ctx context.Context) error {
+	var account struct {
+		UserID string `json:"user_id"`
+	}
+	if err := b.request(ctx, http.MethodGet, "/account/whoami", "", &account); err != nil {
+		return fmt.Errorf("check Matrix access token: %w", err)
+	}
+	if account.UserID == "" || account.UserID == b.cfg.OwnerID {
+		return errors.New("use a dedicated bot account, not the Matrix owner account")
+	}
+	var rooms struct {
+		IDs []string `json:"joined_rooms"`
+	}
+	if err := b.request(ctx, http.MethodGet, "/joined_rooms", "", &rooms); err != nil {
+		return fmt.Errorf("check Matrix room membership: %w", err)
+	}
+	for _, id := range rooms.IDs {
+		if id == b.cfg.RoomID {
+			return nil
+		}
+	}
+	return errors.New("the Matrix bot account must join the configured room first")
 }
 
 func digest(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }

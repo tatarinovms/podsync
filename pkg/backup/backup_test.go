@@ -50,7 +50,7 @@ func TestCreateInspectAndRestorePreservesTargetPaths(t *testing.T) {
 func TestCreateWithoutSecrets(t *testing.T) {
 	dir := t.TempDir()
 	config := filepath.Join(dir, "config.toml")
-	require.NoError(t, os.WriteFile(config, []byte("[tokens]\nyoutube='secret'\n[server.admin]\npassword='secret'\n[telegram]\nenabled=true\ntoken='bot-secret'\n"), 0600))
+	require.NoError(t, os.WriteFile(config, []byte("[tokens]\nyoutube='secret'\n[server.admin]\npassword='secret'\n[telegram]\nenabled=true\ntoken='bot-secret'\n[matrix]\nenabled=true\naccess_token='matrix-secret'\n"), 0600))
 	var out bytes.Buffer
 	_, err := Create(context.Background(), ExportOptions{ConfigPath: config, IncludeSecrets: false, ExportDatabase: func(w io.Writer) error { _, err := w.Write([]byte("db")); return err }}, &out)
 	require.NoError(t, err)
@@ -59,7 +59,27 @@ func TestCreateWithoutSecrets(t *testing.T) {
 	require.False(t, info.IncludesSecrets)
 	extracted := t.TempDir()
 	require.NoError(t, extract(bytes.NewReader(out.Bytes()), extracted))
-	require.NotContains(t, string(mustRead(t, filepath.Join(extracted, "config.toml"))), "bot-secret")
+	contents := string(mustRead(t, filepath.Join(extracted, "config.toml")))
+	require.NotContains(t, contents, "bot-secret")
+	require.NotContains(t, contents, "matrix-secret")
+	require.Contains(t, contents, "[matrix]\n  enabled = false")
+}
+
+func TestRestorePreservesTargetMatrixCredentialsAndHomeserver(t *testing.T) {
+	const incoming = "[matrix]\nhomeserver = 'https://remote.example'\naccess_token = 'incoming-secret'\n"
+	const target = "[matrix]\nhomeserver = 'https://target.example'\naccess_token = 'target-secret'\n"
+	for _, tc := range []struct{ preserveSecrets, preserveMatrix bool }{{true, false}, {false, true}} {
+		got, err := mergeConfig([]byte(incoming), []byte(target), false, tc.preserveSecrets, tc.preserveMatrix)
+		require.NoError(t, err)
+		require.Contains(t, string(got), "https://target.example")
+		require.Contains(t, string(got), "target-secret")
+		require.NotContains(t, string(got), "https://remote.example")
+		require.NotContains(t, string(got), "incoming-secret")
+	}
+	got, err := mergeConfig([]byte(incoming), []byte(target), false, false, false)
+	require.NoError(t, err)
+	require.Contains(t, string(got), "https://remote.example")
+	require.Contains(t, string(got), "incoming-secret")
 }
 
 func TestRestoreRejectsUnexpectedArchiveEntries(t *testing.T) {

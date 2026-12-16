@@ -285,7 +285,7 @@ deployments and Windows binary replacement.
 #### `GET /api/v1/system/backup/export?include_secrets={bool}`
 Downloads a portable `.tar.gz` backup. It includes `config.toml`, a consistent
 Badger stream, custom covers, and optionally API keys, administrator password,
-proxy credentials, Telegram bot token, and `cookies.txt`. Downloaded episode media is never
+proxy credentials, saved Telegram and Matrix tokens, and `cookies.txt`. Downloaded episode media is never
 included. `include_secrets` defaults to `true`.
 
 #### `POST /api/v1/system/backup/inspect`
@@ -299,6 +299,9 @@ fields `preserve_paths` and `restore_secrets` both default to `true`. Preserving
 paths keeps the target server's storage locations and port during migration.
 
 ### 3.6 Authentication & Security
+
+#### `GET, PUT /api/v1/matrix`
+Authenticated Web Admin integration for Matrix link intake. `GET` returns the settings and token source, never the token. `PUT` applies supplied fields: `enabled`, `homeserver`, `room_id`, `owner_id`, `feed_id`, `format`, and write-only `access_token`. Omit the token to keep it; send an empty string while disabled to remove it. With an environment token, the token and homeserver cannot be changed through this endpoint. For enabled settings the server verifies the token, room membership and Personal Feed before persisting and replacing the poller.
 
 #### `GET, PUT, POST /api/v1/telegram`
 Authenticated Web Admin integration for the single-owner Telegram bot. `GET`

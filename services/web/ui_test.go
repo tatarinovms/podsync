@@ -152,7 +152,7 @@ func TestAdminUIAssetMirror(t *testing.T) {
 	// byte-for-byte identical; keep that invariant enforced by the test suite.
 	for _, name := range []string{
 		"index.html", "admin.css", "admin.js", "theme.js", "select.js",
-		"favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png",
+		"favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "apple-touch-icon.png", "brand-icon.png",
 	} {
 		embedded, err := adminContent.ReadFile("ui/" + name)
 		require.NoError(t, err)

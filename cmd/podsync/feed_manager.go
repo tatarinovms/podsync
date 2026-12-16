@@ -50,6 +50,7 @@ type feedStats struct {
 }
 
 type AppFeedManager struct {
+	matrixControl  *matrixManager
 	mu             sync.RWMutex
 	configWriteMu  sync.Mutex
 	configPath     string

@@ -83,6 +83,7 @@ func (s *Server) registerAPIRoutes(mux *http.ServeMux) {
 	mux.Handle("/api/v1/auth/password", s.authMiddleware(http.HandlerFunc(s.handleAuthPassword)))
 	mux.Handle("/api/v1/auth/security", s.authMiddleware(http.HandlerFunc(s.handleAuthSecurity)))
 	mux.Handle("/api/v1/telegram", s.authMiddleware(http.HandlerFunc(s.handleTelegram)))
+	mux.Handle("/api/v1/matrix", s.authMiddleware(http.HandlerFunc(s.handleMatrix)))
 
 	mux.Handle("/api/v1/feeds/status", s.authMiddleware(http.HandlerFunc(s.handleFeedsStatus)))
 	mux.Handle("/api/v1/feeds", s.authMiddleware(http.HandlerFunc(s.handleFeeds)))

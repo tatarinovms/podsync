@@ -143,7 +143,7 @@ func LoadConfigWithOptions(path string, adminOverride *bool) (*Config, error) {
 
 func (c *Config) validate() error {
 	var result *multierror.Error
-	if err := c.Matrix.Validate(os.Getenv("PODSYNC_MATRIX_ACCESS_TOKEN")); err != nil {
+	if err := c.Matrix.Validate(c.Matrix.EffectiveToken(os.Getenv("PODSYNC_MATRIX_ACCESS_TOKEN"))); err != nil {
 		result = multierror.Append(result, err)
 	}
 	if c.Telegram.Enabled && !c.Server.Admin.Enabled {

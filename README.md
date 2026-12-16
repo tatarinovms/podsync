@@ -93,6 +93,7 @@ Source restrictions and the installed yt-dlp version can affect downloads.
 - **Audiobooks.** Serve local chapters in order with metadata and covers, without copying audio files.
 - **Downloads.** Set cookies, HTTP or SOCKS proxies, and options per provider or feed. Check failed downloads in **Activity**.
 - **Telegram.** Set up an optional private-chat bot in Web Admin without restarting. Add links, check status, retry downloads, and get failure or recovery alerts. See [setup and access controls](docs/telegram.md).
+- **Matrix.** Add individual links to a Personal Feed from a private, unencrypted Matrix room. Set up link intake in **Access & integrations → Matrix**. See the [Matrix guide](docs/matrix.md).
 - **Backups.** Export configuration, database state, covers, and optionally secrets. Backups exclude downloaded media. Restore keeps the destination storage paths and port by default.
 
 Web Admin offers search, playback, and light and dark Catppuccin themes. See the [Web Admin and REST API guide](docs/web_admin.md) and [full configuration reference](config.toml.example) for settings and environment overrides.

@@ -123,10 +123,11 @@ cp services/web/ui/theme.js html/theme.js
 
 The [artwork sources](../img/AppAssets_icon/) contain only the originals used by
 Podsync. Copy updated web icons (`favicon.ico`, `favicon-16x16.png`,
-`favicon-32x32.png`, and `apple-touch-icon.png`) to both UI directories. The touch
-icon also supplies the sign-in and navbar logo. Both extensions use the
-transparent PNGs in `extensions/podsync-firefox/icons/` derived from the 128 px
-source. Rebuild both archives after changing those PNGs.
+`favicon-32x32.png`, `apple-touch-icon.png`, and `brand-icon.png`) to both UI
+directories. Keep `apple-touch-icon.png` for the iOS home screen. The sign-in
+screen and navbar use the transparent `brand-icon.png`, copied from
+`extensions/podsync-firefox/icons/128.png`. Both extensions use the transparent
+PNGs in that directory. Rebuild both extension archives after changing those PNGs.
 
 The embedded admin UI reads `services/web/ui/`; local storage's `Local.Open`
 serves the root `html/` assets when web UI serving is enabled. Both paths are

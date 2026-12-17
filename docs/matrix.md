@@ -12,6 +12,12 @@ Send a link from Matrix to add an episode to an existing [Personal Feed](./perso
 
 A token entered in Web Admin is saved to `config.toml` with file mode `0600` and is never displayed again. To remove it, disable intake, save, then select **Remove token**. To change homeservers, supply a new token or remove the old one first.
 
+### Troubleshooting password sign-in
+
+A homeserver can advertise `m.login.password` on `GET /_matrix/client/v3/login` and still reject a sign-in attempt. HTTP 403 with `M_FORBIDDEN` means the homeserver refused the bot credentials or account; it does not prove that the password is wrong or that password sign-in is disabled. Verify the bot's Matrix ID and account status, or ask the homeserver administrator to check the rejection.
+
+Web Admin shows a fixed hint for recognized Matrix error codes (such as account deactivation or rate limiting). Otherwise, for a rejected HTTP response it shows only the status, not the response body or raw error code. Podsync does not retry the sign-in or save settings after a rejection.
+
 ### Setup without Web Admin
 
 Set `PODSYNC_MATRIX_ACCESS_TOKEN` in the Podsync process environment (or pass it into the container). Add the following to `config.toml` and restart:

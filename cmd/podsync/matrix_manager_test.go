@@ -101,15 +101,16 @@ func TestMatrixConfigureAndReplacePoller(t *testing.T) {
 }
 
 type fakeMatrixPasswordClient struct {
-	token   string
-	revoked string
+	token    string
+	revoked  string
+	loginErr error
 }
 
 func (f *fakeMatrixPasswordClient) LoginWithPassword(_ context.Context, user, password string) (string, error) {
 	if user != "@bot:example" || password != "test-password" {
 		return "", errors.New("bad login")
 	}
-	return f.token, nil
+	return f.token, f.loginErr
 }
 
 func (f *fakeMatrixPasswordClient) LogoutSession(_ context.Context, token string) error {
@@ -141,6 +142,17 @@ func TestMatrixPasswordLoginPersistsOnlyToken(t *testing.T) {
 	require.NotContains(t, string(raw), "test-password")
 	require.NotContains(t, string(raw), "@bot:example")
 
+	client.token = ""
+	client.loginErr = errors.New("Matrix password sign-in failed: Matrix homeserver returned HTTP 403")
+	_, err = m.Login(ctx, req)
+	require.ErrorIs(t, err, client.loginErr)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, raw, after)
+	require.Equal(t, "new-session", m.current().AccessToken)
+	require.Empty(t, client.revoked)
+
+	client.loginErr = nil
 	client.token = "another-session"
 	m.app.configPath = filepath.Join(t.TempDir(), "missing.toml")
 	_, err = m.Login(ctx, req)

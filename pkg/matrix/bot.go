@@ -312,7 +312,26 @@ func mustJSON(s string) string {
 	return string(data)
 }
 
+type httpStatusError struct {
+	status int
+	hint   string // Only fixed, locally defined text; never a homeserver message.
+}
+
+func (e *httpStatusError) Error() string {
+	message := fmt.Sprintf("Matrix homeserver returned HTTP %d", e.status)
+	if e.hint != "" {
+		message += "; " + e.hint
+	}
+	return message
+}
+
 func (b *Bot) request(ctx context.Context, method, path, body string, out any) error {
+	isPasswordLogin := method == http.MethodPost && path == "/login"
+	var cancel context.CancelFunc
+	if isPasswordLogin {
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(b.cfg.ServerURL, "/")+"/_matrix/client/v3"+path, strings.NewReader(body))
 	if err != nil {
 		return errors.New("cannot construct Matrix request")
@@ -329,7 +348,15 @@ func (b *Bot) request(ctx context.Context, method, path, body string, out any) e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Matrix homeserver returned HTTP %d", resp.StatusCode)
+		err := &httpStatusError{status: resp.StatusCode}
+		if isPasswordLogin {
+			// Bound the diagnostic body read without shortening the login itself.
+			timer := time.AfterFunc(500*time.Millisecond, cancel)
+			err.hint = passwordLoginHint(resp.Body)
+			timer.Stop()
+			cancel()
+		}
+		return err
 	}
 	const maxBody = 4 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
